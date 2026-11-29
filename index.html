@@ -15964,7 +15964,7 @@ function dqCard() {
   return h("section", { class: "card stack dq-card", style: "gap:10px" },
     h("div", { class: "row", style: "justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px" },
       h("h2", { style: "margin:0" }, `Nhiệm vụ bắt buộc hôm nay · ${st.met.length}/${DQ_T.length}`),
-      h("span", { class: "small muted" }, `🔥 Chuỗi ${streak} ngày · 🧊 vé đóng băng tuần này: ${q.frz[wid] ? "đã dùng" : "còn 1"} · hạn 23:59`)),
+      h("span", { class: "small muted" }, `🔥 Chuỗi ${streak} ngày · 🧊 vé đóng băng tuần này: ${q.frz[wid] ? "đã dùng" : "còn 1"}${q.frzX ? ` · vé thêm: ${q.frzX}` : ""} · hạn 23:59`)),
     DQ_T.map(x => dqRow(x, st)),
     st.ok ? h("p", { class: "note good", style: "margin:0" }, "Bạn đã xong hết nhiệm vụ hôm nay. Chuỗi được giữ, game pass lên 1 bậc.") : null,
     window.__grp ? dqFriendsMini() : null);
