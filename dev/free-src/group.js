@@ -52,7 +52,10 @@ function dqFreeze() {
   const q = dqS(); let ch = false;
   for (let k = 7; k >= 1; k--) {
     const y = addDays(today(), -k), w = weekOf(y);
-    if (!q.days[y] && q.days[addDays(y, -1)] && !q.frz[w] && y >= q.joined) { q.days[y] = 2; q.frz[w] = y; ch = true; }
+    if (q.days[y] || !q.days[addDays(y, -1)] || y < q.joined) continue;
+    /* Vé của tuần trước, hết thì dùng vé thêm (mở rương được) */
+    if (!q.frz[w]) { q.days[y] = 2; q.frz[w] = y; ch = true; }
+    else if ((q.frzX || 0) > 0) { q.days[y] = 2; q.frzX--; ch = true; }
   }
   return ch;
 }
@@ -82,7 +85,7 @@ function dqPublic() {
   const wx = {}; for (const k of [0, 1, 2]) { const w = addDays(wid, -7 * k); wx[w] = dqWx(w); }
   const me = P.me || {};
   return { name: (me.name || window.__grp?.dname || "Bạn học").slice(0, 24), ava: me.ava || "", color: me.color || "", frame: me.frame || "", badges: q.rew.badge.slice(-6),
-    lv, xp: P.xp || 0, streak: dqStreak(q.days), frzLeft: q.frz[wid] ? 0 : 1, days, skd, td: { d: t, V: st.V, L: st.L, S: st.S, R: st.R, W: st.W, fin: q.fin[t] || null }, wx, tier: dqTier(q.days), joined: q.joined };
+    lv, xp: P.xp || 0, streak: dqStreak(q.days), frzLeft: q.frz[wid] ? 0 : 1, frzX: q.frzX || 0, days, skd, td: { d: t, V: st.V, L: st.L, S: st.S, R: st.R, W: st.W, fin: q.fin[t] || null }, wx, tier: dqTier(q.days), joined: q.joined };
 }
 function dqPublish(now) {
   if (!window.__grp || store.kind !== "db" || UI.dbSwitching) return;
@@ -157,10 +160,16 @@ function grpWeekStat(m, wid) {
 /* Bạn trong nhóm lỡ 1 ngày mà chưa mở web lại thì vé đóng băng của bạn ấy chưa kịp dùng: trang Nhóm tự tính trước
    (ngày lỡ đầu tiên trong tuần này, sau một ngày đã xong, khi bạn ấy còn vé tuần này) để chuỗi nhóm không đứt oan */
 function grpVDays(m) {
-  if (!m?.days || m.frzLeft === 0) return m;
+  if (!m?.days) return m;
   const t = today(), wid = weekOf(t), days = { ...m.days };
-  for (let d = wid; d < t; d = addDays(d, 1)) if (!days[d] && days[addDays(d, -1)] && d >= (m.joined || d)) { days[d] = 2; return { ...m, days, frzLeft: 0 }; }
-  return m;
+  let wk = m.frzLeft !== 0, x = m.frzX || 0, ch = false;
+  for (let k = 7; k >= 1; k--) {
+    const d = addDays(t, -k);
+    if (days[d] || !days[addDays(d, -1)] || d < (m.joined || d)) continue;
+    if (wk && d >= wid) { days[d] = 2; wk = false; ch = true; }
+    else if (x > 0) { days[d] = 2; x--; ch = true; }
+  }
+  return ch ? { ...m, days, frzLeft: wk ? 1 : 0, frzX: x } : m;
 }
 function grpMine() { const me = window.__grp?.uid, pub = dqPublic(); return [{ ...pub, id: me }, ...G.list.filter(m => m.id !== me).map(grpVDays)]; }
 function grpBoard(list) {

@@ -189,7 +189,7 @@ function heatCard(list) {
   const _aw = award;
   award = function (type, xp, ...rest) { return _aw(type, P?.dq?.x2 === today() ? xp * 2 : xp, ...rest); };
   const _fz = dqFreeze;
-  dqFreeze = function () { if (_fz()) return true; const q = fq(), y = addDays(today(), -1); if (!q.days[y] && q.days[addDays(y, -1)] && q.frzX > 0 && y >= q.joined) { q.days[y] = 2; q.frzX--; return true; } return false; };
+  dqFreeze = function () { fq(); return _fz(); };
   const _tk = dqTick;
   dqTick = function () {
     _tk(); if (!P) return;
