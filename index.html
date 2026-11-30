@@ -11285,7 +11285,9 @@ Bài làm:
 Chỉ trả lời JSON: {"met":true,"score":7,"feedback":"2–4 câu: đã làm được gì, còn thiếu gì so với trọng tâm","fixes":[{"original":"trích nguyên văn","corrected":"bản sửa","why":"tiếng Việt"}],"better":"bản viết lại tốt hơn bằng tiếng Anh, giữ ý của học sinh, khoảng band 7"}
 score là số nguyên 0–10.`, { json: true, signal: ctl.signal, onText: ({ text: t }) => out.firstChild && (out.firstChild.textContent = `AI đang viết nhận xét… (${t.length} ký tự)`) });
       addErrors((Array.isArray(r.fixes) ? r.fixes : []).map(f => ({ src: "lesson", front: String(f.original || ""), back: String(f.corrected || ""), why: String(f.why || ""), category: "Writing · " + l.title, lesson: l.id })));
-      const prev = P.lessons[l.id] || {}; P.lessons[l.id] = { ...prev, wrote: Math.max(prev.wrote || 0, Number(r.score) || 0), date: today() }; saveProfile();
+      const prev = P.lessons[l.id] || {}; P.lessons[l.id] = { ...prev, wrote: Math.max(prev.wrote || 0, Number(r.score) || 0), date: today() };
+      /* Tự viết một đoạn để AI chấm cũng tính 15 phút Viết như làm bài trong khóa (mỗi ngày tính một lần) */
+      if (!(P.log[today()]?.acts || []).includes("wcourse")) addAct("wcourse", 15); else saveProfile();
       out.replaceChildren(...fbNode(fbKeep(key, r, text), "Đã đạt trọng tâm bài", "Chưa đạt trọng tâm bài", "met"));
     } catch (e) { out.replaceChildren(h("p", { class: "note " + (e?.code === "cancelled" ? "" : "bad") }, aiMsg(e))); }
     finally { ask.disabled = false; btnRow.lastChild !== ask && btnRow.lastChild?.remove(); delete UI.busy[key]; }
