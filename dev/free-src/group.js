@@ -48,7 +48,8 @@ const dqMonth = () => today().slice(0, 7);
 const dqTier = (days, m = dqMonth()) => Object.entries(days || {}).filter(([d, v]) => v === 1 && d.startsWith(m)).length;
 /* Phục hồi chuỗi riêng cho chủ trang: chỉ chạy khi mở web bằng link có ?phuchoi=1, tính các ngày dưới như dùng vé, không trừ vé */
 const GRP_RESTORE = ["2026-12-11", "2026-12-12", "2026-12-13"];
-const GRP_RESTORE_ON = new URLSearchParams(location.search).get("phuchoi") === "1";
+/* Mở link ?phuchoi=1 một lần là máy này nhớ luôn; máy của bạn bè không có cờ này nên không đổi gì */
+const GRP_RESTORE_ON = (() => { const on = new URLSearchParams(location.search).get("phuchoi") === "1"; try { if (on) localStorage.setItem("sl_phuchoi", "1"); return localStorage.getItem("sl_phuchoi") === "1"; } catch (_) { return on; } })();
 function grpRestoreDays(days, joined) { if (!GRP_RESTORE_ON) return false; let ch = false; for (const d of GRP_RESTORE) if (!days[d] && d >= (joined || d) && d < today()) { days[d] = 2; ch = true; } return ch; }
 /* Vé đóng băng: mỗi tuần 1 vé, tự dùng để nối chuỗi khi lỡ đúng 1 ngày */
 function dqFreeze() {
@@ -154,7 +155,7 @@ function grpPokeBar() {
 function grpClearPokes() { const ps = G.pokes; G.pokes = []; grpPokeBar(); for (const p of ps) window.__grp.clear(p.id).catch(() => {}); }
 function grpPoke(m) { const q = dqS(); q.poked[m.id] = today(); saveProfile(); window.__grp.poke(m.id, (P.me?.name || window.__grp.dname || "Bạn học").slice(0, 24)).then(() => toast("Đã chọc " + m.name), () => toast("Chưa chọc được, thử lại sau.")); render(); }
 /* Chuỗi nhóm: ngày mà mọi người (đã tham gia từ trước ngày đó) đều xong hoặc dùng vé */
-function grpDayAll(d, list) { const mem = list.filter(m => (m.joined || "0") <= d); return mem.length > 0 && mem.every(m => m.days?.[d]); }
+function grpDayAll(d, list) { const mem = list.filter(m => (m.joined || "0") <= d); if (GRP_RESTORE_ON && GRP_RESTORE.includes(d) && mem.length > 0) return true; return mem.length > 0 && mem.every(m => m.days?.[d]); }
 function grpStreak(list) { let d = today(), n = 0; if (!grpDayAll(d, list)) d = addDays(d, -1); while (grpDayAll(d, list)) { n++; d = addDays(d, -1); } return n; }
 function grpWeekStat(m, wid) {
   const ds = dqWeekDays(wid).filter(d => d <= today() && d >= (m.joined || "0"));
