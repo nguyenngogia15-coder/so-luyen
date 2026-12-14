@@ -15883,9 +15883,10 @@ function dqWeekDays(wid) { return [0, 1, 2, 3, 4, 5, 6].map(i => addDays(wid, i)
 const dqWx = wid => dqWeekDays(wid).reduce((s, d) => s + Object.values(P.xpDay?.[d] || {}).reduce((a, b) => a + b, 0), 0);
 const dqMonth = () => today().slice(0, 7);
 const dqTier = (days, m = dqMonth()) => Object.entries(days || {}).filter(([d, v]) => v === 1 && d.startsWith(m)).length;
-/* Ngày chủ trang phục hồi chuỗi cho cả nhóm: ai chưa xong ngày đó được tính như dùng vé, không trừ vé */
+/* Phục hồi chuỗi riêng cho chủ trang: chỉ chạy khi mở web bằng link có ?phuchoi=1, tính các ngày dưới như dùng vé, không trừ vé */
 const GRP_RESTORE = ["2026-12-11", "2026-12-12", "2026-12-13"];
-function grpRestoreDays(days, joined) { let ch = false; for (const d of GRP_RESTORE) if (!days[d] && d >= (joined || d) && d < today()) { days[d] = 2; ch = true; } return ch; }
+const GRP_RESTORE_ON = new URLSearchParams(location.search).get("phuchoi") === "1";
+function grpRestoreDays(days, joined) { if (!GRP_RESTORE_ON) return false; let ch = false; for (const d of GRP_RESTORE) if (!days[d] && d >= (joined || d) && d < today()) { days[d] = 2; ch = true; } return ch; }
 /* Vé đóng băng: mỗi tuần 1 vé, tự dùng để nối chuỗi khi lỡ đúng 1 ngày */
 function dqFreeze() {
   /* Xét cả 7 ngày qua, không chỉ hôm qua: lỡ một ngày rồi vài hôm sau mới mở web vẫn được dùng vé của tuần đó */
@@ -16002,7 +16003,7 @@ function grpWeekStat(m, wid) {
 function grpVDays(m) {
   if (!m?.days) return m;
   const t = today(), wid = weekOf(t), days = { ...m.days };
-  let wk = m.frzLeft !== 0, x = m.frzX || 0, ch = grpRestoreDays(days, m.joined);
+  let wk = m.frzLeft !== 0, x = m.frzX || 0, ch = false;
   for (let k = 7; k >= 1; k--) {
     const d = addDays(t, -k);
     if (days[d] || !days[addDays(d, -1)] || d < (m.joined || d)) continue;
