@@ -43,9 +43,9 @@ const micFlush = () => { micKeep(false); if (MIC.pend) { MIC.pend = false; rende
 /* Thu một đoạn. auto = tự dừng khi im lặng; không auto thì chỉ dừng khi bạn bấm (hoặc tới maxSec).
    expect = số giây câu mẫu: chưa nói được chừng đó thì chờ lâu gấp đôi trước khi tự dừng, vì có thể bạn đang nghĩ từ tiếp theo.
    Trả về {blob, why: "user"|"quiet"|"idle"|"max", secs, spoke} */
-async function micTake({ maxSec = 60, auto = false, quietSec = 2.5, idleSec = 10, expect = 0, onState, hold = false } = {}) {
+async function micTake({ along = false, maxSec = 60, auto = false, quietSec = 2.5, idleSec = 10, expect = 0, onState, hold = false } = {}) {
   if (MIC.rec) MIC.rec.cancel(); if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") throw { name: "nomic" };
-  micQuiet(); const me = MIC.rec = { hold, route: UI.route, stop: () => { me.early = "user"; }, cancel: () => { me.early = "cancel"; } }; SHW.rec = me; onState?.("open");
+  micQuiet(); const me = MIC.rec = { hold, along, route: UI.route, stop: () => { me.early = "user"; }, cancel: () => { me.early = "cancel"; } }; SHW.rec = me; onState?.("open");
   let stream, ac = null, iv = 0; const off = () => { clearInterval(iv); try { ac?.close(); } catch {} stream?.getTracks().forEach(t => t.stop()); if (MIC.rec === me) { MIC.rec = null; SHW.rec = null; } };
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -88,7 +88,7 @@ function micGuard() {
   window.addEventListener("hashchange", () => { if (MIC.rec && !MIC.rec.hold && UI.room?.phase !== "run") MIC.rec.cancel(); });
   /* Đang thu thì không cho phát mẫu, nếu không micro thu luôn giọng mẫu */
   const busy = () => { toast("Đang ghi âm. Bấm Xong rồi hãy nghe."); }, P0 = HTMLMediaElement.prototype, _p = P0.play;
-  P0.play = function () { if (MIC.rec) { busy(); return Promise.reject(new DOMException("recording", "AbortError")); } return _p.apply(this, arguments); };
+  P0.play = function () { if (MIC.rec && !MIC.rec.along) { busy(); return Promise.reject(new DOMException("recording", "AbortError")); } return _p.apply(this, arguments); };
   try { const _s = speechSynthesis.speak; speechSynthesis.speak = function (u) { if (MIC.rec) { busy(); setTimeout(() => u.onend?.(), 0); return; } return _s.call(speechSynthesis, u); }; } catch {}
 }
 /* Hộp ghi âm: bấm để nói, bấm lần nữa khi nói xong thì chấm. Hết giờ mà chưa bấm Xong thì KHÔNG tự chấm, hỏi lại bạn */
@@ -108,7 +108,7 @@ function recBox(onBlob, opts = {}) {
     try {
       const r = await micTake({ maxSec: opts.max || 60, hold: true, onState: (st, x) => { if (st !== "rec") return; if (phase !== "rec") { set("rec", ""); info.textContent = "🎤 Nói đi! " + (opts.hint || "Nói xong bấm Xong."); }
         lvl.style.width = Math.round(x.level * 100) + "%"; btn.textContent = `■ Xong (${mmss(Math.floor(x.el))})`; if (x.left <= 5) info.textContent = `Còn ${Math.max(0, Math.ceil(x.left))} giây`; } });
-      if (r.why === "max") { micKeep(true); set("idle", "● Nói lại"); info.textContent = "Hết thời gian thu, máy chưa chấm."; after.replaceChildren(h("button", { class: "btn btn-primary small", type: "button", onclick: () => judge(r.blob) }, "Chấm đoạn này"), h("button", { class: "btn btn-quiet small", type: "button", onclick: () => micPlay(r.blob) }, "▶ Nghe lại")); return; }
+      if (r.why === "max" && !opts.autoMax) { micKeep(true); set("idle", "● Nói lại"); info.textContent = "Hết thời gian thu, máy chưa chấm."; after.replaceChildren(h("button", { class: "btn btn-primary small", type: "button", onclick: () => judge(r.blob) }, "Chấm đoạn này"), h("button", { class: "btn btn-quiet small", type: "button", onclick: () => micPlay(r.blob) }, "▶ Nghe lại")); return; }
       await judge(r.blob);
     } catch (e) { set("idle", idle); info.textContent = micErr(e); }
   } }, idle);
@@ -146,7 +146,8 @@ function wordDetail(w, r) {
     h("div", { class: "row", style: "gap:10px;align-items:center" }, h("b", { class: "sp-w" }, w.w), phoneLine(w), scoreChip(w.score), sayBtn(w.w, "🔊 Mẫu"), r?.a16 && w.at ? h("button", { type: "button", class: "btn btn-quiet sp-say", onclick: () => spMine(r, w.at) }, "▶ Bạn đọc") : null),
     bad.length ? h("ul", { class: "gex" }, [...new Set(bad.map(phTip))].map(t => h("li", null, t))) : null,
     mid.length ? h("p", { class: "small", style: "margin:0" }, "Gần đúng, đọc rõ hơn: " + [...new Set(mid.map(x => "/" + x.ipa + "/"))].join(", ") + ".") : null,
-    !bad.length && !mid.length ? h("p", { class: "small", style: "margin:0;color:var(--good,#1a7f37)" }, "Từ này đọc tốt.") : null);
+    w.stress ? h("p", { class: "note warn small", style: "margin:0" }, `Trọng âm: có vẻ bạn nhấn âm tiết ${w.stress.got + 1}, đúng là âm tiết ${w.stress.want + 1}. Đọc âm tiết ${w.stress.want + 1} dài hơn, to hơn và cao giọng hơn.`) : null,
+    !bad.length && !mid.length && !w.stress ? h("p", { class: "small", style: "margin:0;color:var(--good,#1a7f37)" }, "Từ này đọc tốt.") : null);
 }
 function resultView(r, opts = {}) {
   const det = h("div");
@@ -156,7 +157,8 @@ function resultView(r, opts = {}) {
   /* Gom âm cả câu: âm đọc tốt và âm cần luyện */
   const by = {}; for (const w of scored) for (const x of w.phones || []) { const g = by[x.ipa] ||= [0, 0]; g[0]++; g[1] += x.s; }
   const avg = Object.entries(by).map(([k, [n, t]]) => [k, t / n]), weak = avg.filter(x => x[1] < 60).sort((a, b) => a[1] - b[1]).slice(0, 5), good = avg.filter(x => x[1] >= 85).sort((a, b) => b[1] - a[1]).slice(0, 6), nW = scored.length;
-  return h("div", { class: "stack sp-res", style: "gap:8px" }, h("div", { class: "row" }, h("span", { class: "eyebrow" }, opts.label || "Kết quả"), scoreChip(r.score), r.a16 ? h("button", { class: "btn btn-quiet small", type: "button", onclick: () => spMine(r) }, "▶ Nghe giọng bạn") : null),
+  return h("div", { class: "stack sp-res", style: "gap:8px" }, h("div", { class: "row" }, h("span", { class: "eyebrow" }, opts.label || "Kết quả"), scoreChip(r.score), r.flu != null ? scoreChip(r.flu, "Trôi chảy ") : null, r.pros != null ? scoreChip(r.pros, "Ngữ điệu ") : null, r.a16 ? h("button", { class: "btn btn-quiet small", type: "button", onclick: () => spMine(r) }, "▶ Nghe giọng bạn") : null),
+    r.vs?.bad ? h("p", { class: "note warn small", style: "margin:0" }, "Máy nghe giống ", h("b", null, `${r.vs.w ? "“" + r.vs.w + "” " : ""}/${r.vs.ipa}/`), ` hơn là “${r.words[0].w}”. Sai đúng một âm là thành từ khác, nên điểm bị giữ ở mức chưa đạt.`, r.vs.w ? [" ", h("button", { class: "btn btn-quiet small", type: "button", onclick: () => spSay(r.words[0].w) }, "🔊 " + r.words[0].w), h("button", { class: "btn btn-quiet small", type: "button", onclick: () => spSay(r.vs.w) }, "🔊 " + r.vs.w)] : null) : r.vs?.unsure ? h("p", { class: "small muted", style: "margin:0" }, `Máy còn phân vân với ${r.vs.w ? "“" + r.vs.w + "”" : "/" + r.vs.ipa + "/"}. Đọc rõ hơn âm khác nhau giữa hai từ nhé.`) : null,
     miss.length ? h("p", { class: "note warn small", style: "margin:0" }, `Máy nghe thấy ${nW - miss.length}/${nW} từ. Chưa nghe thấy: ${miss.slice(0, 8).map(w => w.w).join(", ")}${miss.length > 8 ? "…" : ""}. Từ chưa đọc tính 0 điểm.`) : null,
     r.fit != null && r.fit < 0.8 ? h("p", { class: "note warn small", style: "margin:0" }, "Có tiếng khác lẫn vào hoặc bạn nói thêm ngoài phần cần đọc, nên điểm bị trừ. Đọc lại đúng một lần ở chỗ yên tĩnh.") : null,
     words, nW > 1 && (weak.length || good.length) ? h("div", { class: "row small", style: "gap:6px" }, weak.length ? [h("span", { class: "muted" }, "Cần luyện:"), weak.map(x => h("span", { class: "chip bad" }, "/" + x[0] + "/"))] : null, good.length ? [h("span", { class: "muted" }, "Đọc tốt:"), good.map(x => h("span", { class: "chip good" }, "/" + x[0] + "/"))] : null) : null,
@@ -236,13 +238,13 @@ function prGateView(l) {
   const kindName = { listen: "Nghe và chọn", word: "Đọc từ", sent: "Đọc cả câu" }[cur.t];
   let body;
   if (cur.t === "listen") {
-    if (!cur.played) { cur.played = true; setTimeout(() => spSay(cur.w), 120); }
-    body = [h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => spSay(cur.w) }, "🔊 Nghe lại"), h("span", { class: "small muted" }, "Chọn từ bạn nghe được")),
+    if (!cur.played) { cur.played = true; setTimeout(async () => { cur.v ||= await earPick(cur.l, cur.pair, UI.earLast); UI.earLast = cur.v; earPlay(cur.w, cur.v); }, 120); }
+    body = [h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => earPlay(cur.w, cur.v) }, "🔊 Nghe lại"), h("span", { class: "small muted" }, "Chọn từ bạn nghe được")),
       h("div", { class: "opts" }, cur.pair.map(x => h("button", { type: "button", class: "opt" + (G.picked ? (x === cur.w ? " right" : x === G.picked ? " wrong" : "") : ""), disabled: G.picked || null, onclick: () => { G.picked = x; render(); } }, x))),
       G.picked ? h("div", { class: "row" }, h("span", { class: "small" }, G.picked === cur.w ? "Đúng." : `Từ vừa đọc là “${cur.w}”. Mục này sẽ quay lại sau.`), h("button", { class: "btn btn-primary", type: "button", onclick: () => next(G.picked === cur.w) }, "Tiếp ›")) : null];
   } else {
     const need = cur.t === "word" ? PR_PASS.word : PR_PASS.sent;
-    const judge = async (blob, say) => { await spLoad("phx"); const r = await spCheckText(blob, cur.w, say); const sc = cur.t === "word" ? r.words[0]?.score : r.score; if (sc == null) throw { vn: "Máy chưa nghe rõ, đọc lại nhé." }; pronStat(r.words); G.res = { r, sc, ok: sc >= need }; render(); };
+    const judge = async (blob, say) => { await spLoad("phx"); const r = await spCheckText(blob, cur.w, say, "phx", cur.l); const sc = cur.t === "word" ? r.words[0]?.score : r.score; if (sc == null) throw { vn: "Máy chưa nghe rõ, đọc lại nhé." }; pronStat(r.words); G.res = { r, sc, ok: sc >= need }; render(); };
     body = [h("p", { class: "prompt", style: "margin:0;font-size:" + (cur.t === "word" ? "1.6rem" : "1.15rem") }, cur.w), h("div", { class: "row" }, sayBtn(cur.w, "🔊 Nghe mẫu", "btn"), h("span", { class: "small muted" }, `Cần ${need} điểm`)),
       spModelCard(["phx"]), spReady(["phx"]) && !G.res ? recBox(judge, { max: recMax(cur.w) }) : null,
       G.res ? resultView(G.res.r, { label: G.res.ok ? `Đạt (${G.res.sc})` : `Chưa đạt (${G.res.sc}/${need}), mục này sẽ quay lại sau` }) : null,
@@ -269,16 +271,16 @@ function pagePrLesson(l) {
   let s2 = null;
   if (l.pairs.length) {
     const Q = W.q ||= { n: 0, ok: 0, cur: null, picked: null };
-    const next = () => { const pair = l.pairs[Math.floor(Math.random() * l.pairs.length)]; Q.cur = { pair, w: pair[Math.random() < 0.5 ? 0 : 1] }; Q.picked = null; render(); setTimeout(() => spSay(Q.cur.w), 60); };
-    const body = !Q.cur ? h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: next }, Q.n ? "Làm lại" : "Bắt đầu nghe"), h("span", { class: "small muted" }, `${l.phr ? "Máy đọc một câu, bạn chọn câu nghe được" : "Máy đọc một từ, bạn chọn từ nghe được"}. Đúng ${PR_PASS.quiz}/8 là đạt.`))
-      : h("div", { class: "stack", style: "gap:8px" }, h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => spSay(Q.cur.w) }, "🔊 Nghe lại"), h("span", { class: "small muted" }, `Câu ${Math.min(8, Q.n + (Q.picked ? 0 : 1))}/8 · đúng ${Q.ok}`)),
+    const next = () => { const pair = l.pairs[Math.floor(Math.random() * l.pairs.length)]; const c = Q.cur = { pair, w: pair[Math.random() < 0.5 ? 0 : 1], v: "sp" }; Q.picked = null; render(); earPick(l, pair, Q.last).then(v => { if (Q.cur !== c) return; c.v = Q.last = v; earPlay(c.w, v); }); };
+    const body = !Q.cur ? h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: next }, Q.n ? "Làm lại" : "Bắt đầu nghe"), h("span", { class: "small muted" }, `${l.phr ? "Máy đọc một câu, bạn chọn câu nghe được" : "Mỗi lần một giọng khác nhau (Anh, Mỹ, nam, nữ), bạn chọn từ nghe được"}. Đúng ${PR_PASS.quiz}/8 là đạt.`))
+      : h("div", { class: "stack", style: "gap:8px" }, h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => earPlay(Q.cur.w, Q.cur.v) }, "🔊 Nghe lại"), h("span", { class: "small muted" }, `Câu ${Math.min(8, Q.n + (Q.picked ? 0 : 1))}/8 · đúng ${Q.ok}`)),
         h("div", { class: "opts" }, Q.cur.pair.map(x => h("button", { type: "button", class: "opt" + (Q.picked ? (x === Q.cur.w ? " right" : x === Q.picked ? " wrong" : "") : ""), disabled: Q.picked || null, onclick: () => { Q.picked = x; Q.n++; if (x === Q.cur.w) Q.ok++; if (Q.n >= 8) { st.quiz = Math.max(st.quiz || 0, Q.ok); prCheckDone(l); } render(); } }, x))),
-        Q.picked ? h("div", { class: "row" }, h("span", { class: "small" }, Q.picked === Q.cur.w ? "Đúng." : `Từ vừa đọc là “${Q.cur.w}”.`), Q.n < 8 ? h("button", { class: "btn btn-primary", type: "button", onclick: next }, "Câu tiếp ›") : h("button", { class: "btn", type: "button", onclick: () => { W.q = { n: 0, ok: 0, cur: null, picked: null }; render(); } }, `Xong: ${Q.ok}/8 · làm lại`)) : null);
+        Q.picked ? h("div", { class: "row" }, h("span", { class: "small" }, Q.picked === Q.cur.w ? "Đúng." : `Từ vừa đọc là “${Q.cur.w}”.`), earContrast(Q.cur.pair, Q.cur.v, Q.picked === Q.cur.w ? null : l), Q.n < 8 ? h("button", { class: "btn btn-primary", type: "button", onclick: next }, "Câu tiếp ›") : h("button", { class: "btn", type: "button", onclick: () => { W.q = { n: 0, ok: 0, cur: null, picked: null }; render(); } }, `Xong: ${Q.ok}/8 · làm lại`)) : null);
     s2 = h("section", { class: "card stack", style: "gap:10px" }, secH(2, "Nghe và chọn", st.quiz >= PR_PASS.quiz ? `Đã đạt (${st.quiz}/8)` : `Cần đúng ${PR_PASS.quiz}/8`), body);
   }
   /* 3. Đọc từ */
   const wp = prWordPass(l, st), cur = W.word;
-  const judgeW = async (blob, say) => { await spLoad("phx"); const r = await spCheckText(blob, cur, say);
+  const judgeW = async (blob, say) => { await spLoad("phx"); const r = await spCheckText(blob, cur, say, "phx", l);
     if (l.phr) { if (r.score == null) throw { vn: "Máy chưa nghe rõ cụm này." }; st.w[cur] = Math.max(st.w[cur] ?? 0, r.score); pronStat(r.words); W.res = { word: cur, r, tOk: true, sc: r.score, phrase: true }; award("speaking", 2); prCheckDone(l); render(); return; }
     const w = r.words[0]; if (!w || w.score == null) throw { vn: "Máy chưa nghe rõ từ này." };
     const tgt = w.phones.filter(x => l.ph.includes(phBase(x.p))), tOk = tgt.every(x => x.s >= PR_PASS.target), sc = tOk ? w.score : Math.min(w.score, PR_PASS.word - 1);
@@ -327,7 +329,7 @@ async function spAnalyze(blob, say) {
   const fl = fluencyOf(tr, pz);
   say?.("Đang chấm phát âm từng âm…");
   /* Bộ chép lời hay bịa ra câu tiếng Anh khi bạn im lặng, có tiếng ồn hoặc nói tiếng Việt: đối chiếu lại với âm thanh, không khớp thì không chấm */
-  const L = await spLogp(a, null, "phx"), r = spStrict(L, await spExpected(tr.text)); if (r.bad || (r.raw || 0) < 30) throw { vn: "Máy chưa nghe ra câu trả lời tiếng Anh nào rõ ràng, nên không chấm. Nói to, gần micro hơn rồi thử lại." };
+  const L = await spLogp(a, null, "phx"), r = (await spLoadModel(), spStrict(L, await spExpected(tr.text), null, a)); if (r.bad || (r.raw || 0) < 30) throw { vn: "Máy chưa nghe ra câu trả lời tiếng Anh nào rõ ràng, nên không chấm. Nói to, gần micro hơn rồi thử lại." };
   r.score = r.raw; spClipInfo(r, L, a);
   const bad = r.words.filter(w => w.score != null && !w.unread && w.score < 60).sort((x, y) => x.score - y.score).slice(0, 8).map(w => ({ w: w.w, ipa: w.ipa, score: w.score, tips: [...new Set(w.phones.filter(x => x.s < 50).map(phTip))].slice(0, 2) }));
   const by = {}; for (const w of r.words) for (const x of w.phones) if (x.s < 50) { const k = x.miss && x.last ? `thiếu âm cuối /${x.ipa}/` : x.heard ? `/${x.ipa}/ → /${phIpa(x.heard)}/` : `/${x.ipa}/ yếu`; by[k] = (by[k] || 0) + 1; }
@@ -356,7 +358,7 @@ const splSt = id => (P.spl ||= {})[id] ||= {};
 function pageSpeak() {
   loadSpeaks();
   if (UI.spTabSeen !== subEff("spTab")) { UI.spTabSeen = subEff("spTab"); UI.spView = null; try { gmStopAll(); } catch {} if (/^g-/.test(subEff("spTab") || "")) try { gemWarm("gm"); } catch {} }
-  const T = subMenu("spTab", [["pron", "Phát âm", null, () => [spPronTab()]], ["path", "Lộ trình nói", null, () => [spPathTab()]], ["shadow", "Shadowing", null, () => [spShadowTab()]], ["bank", "Luyện đề", null, () => [spBankTab()]], ["test", "Thi thử", null, () => [spTestTab()]], ["hist", "Kết quả", null, () => [spHistTab()]], ...(typeof SP_GAMES !== "undefined" ? SP_GAMES : [])]);
+  const T = subMenu("spTab", [["pron", "Phát âm", null, () => [spPronTab()]], ["path", "Lộ trình nói", null, () => [spPathTab()]], ["shadow", "Shadowing", null, () => [spShadowTab()]], ["r3", "Nói 3 vòng", "mới", () => [coR3Tab()]], ["bank", "Luyện đề", null, () => [spBankTab()]], ["test", "Thi thử", null, () => [spTestTab()]], ["hist", "Kết quả", null, () => [spHistTab()]], ...(typeof SP_GAMES !== "undefined" ? SP_GAMES : [])]);
   UI.spTabSeen = T.cur;
   return h("div", { class: "stack", style: "gap:18px" },
     pageHead("Speaking", "Nói, ghi âm và được chấm", "Phát âm, lộ trình nói, shadowing và luyện đề chấm ngay trên máy: chép lời, đo độ trôi chảy, chấm từng âm, không tốn lượt AI. Chỉ phần Thi thử mới nhờ AI chấm band theo 4 tiêu chí IELTS.", T.menu), ...T.body);

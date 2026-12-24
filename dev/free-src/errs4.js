@@ -3,8 +3,8 @@
 const e4 = () => { const e = P.e4 ||= {}; e.ls ||= []; e.nd ||= []; e.ph ||= {}; return e; };
 function e4Listen(sent, missed, key, pct) {
   const E = e4(), i = E.ls.findIndex(x => x.k === key);
-  if (pct >= 100) { if (i >= 0) { E.ls.splice(i, 1); saveProfile(); } return; }
-  const it = { k: key, x: sent, miss: missed.slice(0, 12), at: Date.now() };
+  if (pct >= 100) { if (i >= 0) { const z = E.ls[i]; /* đúng 3 lần, cách ngày, mới tính là đã nghe ra */ if ((z.b || 0) >= 2) E.ls.splice(i, 1); else if (!z.due || z.due <= today()) coStep(z, true); saveProfile(); } return; }
+  const it = { k: key, x: sent, miss: missed.slice(0, 12), at: Date.now(), b: 0, due: addDays(today(), 1) };
   if (i >= 0) E.ls[i] = { ...it, n: (E.ls[i].n || 1) + 1 }; else E.ls.push({ ...it, n: 1 });
   if (E.ls.length > 150) E.ls.splice(0, E.ls.length - 150);
 }
@@ -58,7 +58,7 @@ function e4Card() {
     E.ls.length ? h("section", { class: "card stack", style: "gap:10px" }, h("h2", { style: "margin:0" }, `Câu nghe chép còn sót (${E.ls.length})`),
       topMiss.length ? h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, h("span", { class: "small muted" }, "Từ hay sót:"), topMiss.map(([w, n]) => h("span", { class: "chip warn" }, w + (n > 1 ? " ×" + n : "")))) : null,
       h("div", { class: "stack", style: "gap:0" }, E.ls.slice().reverse().slice(0, 12).map(x => h("div", { class: "errline" }, h("span", null, x.x), h("span", { class: "small bad-t" }, "Sót: " + x.miss.join(", ")), h("button", { class: "btn btn-quiet small", type: "button", style: "align-self:flex-start", onclick: () => e4Redo(x) }, "Nghe chép lại ›")))),
-      h("p", { class: "small muted", style: "margin:0" }, "Chép lại đúng hết thì câu tự rời danh sách.")) : null,
+      h("p", { class: "small muted", style: "margin:0" }, "Chép lại đúng ở 3 lần cách ngày thì câu tự rời danh sách. Câu đến hạn nằm trong Ôn thông minh.")) : null,
     E.nd.length ? h("section", { class: "card stack", style: "gap:8px" }, h("h2", { style: "margin:0" }, `Số và đánh vần nghe sai (${E.nd.length})`),
       h("div", { class: "stack", style: "gap:0" }, E.nd.slice().reverse().slice(0, 10).map(x => h("div", { class: "errline" }, h("span", { class: "small muted" }, ND_CAT[x.c]?.[0] || x.c), h("span", { class: "bad-t" }, x.typed || "(bỏ trống)"), h("span", { class: "good-t" }, x.a))))) : null);
 }

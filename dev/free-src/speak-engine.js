@@ -316,16 +316,16 @@ function spFit(L, exp) {
   return { dev: segs.tot == null ? 99 : (free - segs.tot) / Math.max(1, seq.length), cost, n: seq.length };
 }
 /* Chấm có kiểm tra. speech = số giây có tiếng. Trả về kết quả như spGOP, thêm cover (tỉ lệ đã đọc), fit, unread; bad = lý do không chấm được */
-function spStrict(L, exp, speech) {
-  const G = SP_GATE[L.m === "phx" ? "phx" : "ph"], r0 = spGOP(L, exp), f0 = spFit(L, exp), N = f0.n, nw = exp.filter(w => w.ph).length;
+function spStrict(L, exp, speech, a16) {
+  const G = SP_GATE[L.m === "phx" ? "phx" : "ph"], r0 = spGOP(L, exp), nw0 = exp.filter(w => w.ph).length, weak = nw0 === 1 && PH_FUNC.has(spKey(exp[0].w)) && exp[0].ph ? spFit(L, [{ ...exp[0], ph: exp[0].ph.map(p => isVowel(phBase(p)) ? "AH" : p) }]) : null, f1 = spFit(L, exp), f0 = weak && weak.dev < f1.dev ? weak : f1 /* từ nhỏ đọc dạng nhẹ (to → /tə/) cũng là đúng */, N = f0.n, nw = exp.filter(w => w.ph).length;
   const unread = exp.map((w, k) => !!w.ph && nw > 1 && ((f0.cost[k] > G.cost && r0.words[k].score < 60) || r0.words[k].score < 12));
   const kept = exp.map((_, k) => k).filter(k => !unread[k]), ph = kept.filter(k => exp[k].ph); if (!ph.length) return { ...r0, bad: "other", cover: 0, fit: 0 };
-  const some = unread.some(Boolean), sub = some ? kept.map(k => exp[k]) : exp, r = some ? spGOP(L, sub) : r0, f = some ? spFit(L, sub) : f0;
-  const a = Math.min(1, Math.max(0, (f.n - 6) / 6)), sh = 1 + 0.25 * Math.max(0, 3 - f.n) /* từ 1–2 âm: số đo dao động nhiều hơn */, lo = G.w[0] * sh * (1 - a) + G.s[0] * a, hi = G.w[1] * sh * (1 - a) + G.s[1] * a, fit = Math.min(1, Math.max(0, (hi - f.dev) / (hi - lo))), cover = f.n / N;
+  const some = unread.some(Boolean), sub = some ? kept.map(k => exp[k]) : exp, f = some ? spFit(L, sub) : f0, r1 = some ? spGOP(L, sub) : r0, r = typeof spModelScore === "function" ? spModelScore(L, sub, r1, a16, f.dev) : r1;
+  const a = Math.min(1, Math.max(0, (f.n - 6) / 6)), sh = 1 + 0.25 * Math.max(0, 3 - f.n) /* từ 1–2 âm: số đo dao động nhiều hơn */, lo = G.w[0] * sh * (1 - a) + G.s[0] * a, hi = G.w[1] * sh * (1 - a) + G.s[1] * a, fit0 = Math.min(1, Math.max(0, (hi - f.dev) / (hi - lo))), fit = weak && fit0 > 0.3 ? 1 : fit0, cover = f.n / N;
   /* Từ hoặc cụm ngắn: nói dài hơn hẳn mức cần thì là đọc nhiều lần hoặc nói thứ khác */
   const long = N <= 8 && speech != null ? Math.min(1, Math.max(0, 1 - (speech - 0.45 - 0.16 * N) / 0.6)) : 1;
   const words = exp.map((w, k) => unread[k] ? { ...r0.words[k], score: 0, phones: [], unread: true } : r.words[kept.indexOf(k)]);
-  const k = fit * long, out = { words, raw: r.score, score: Math.round((r.score || 0) * cover * k), cover, fit: k, dev: f.dev };
+  const k = fit * long, out = { words, raw: r.score, score: Math.round((r.score || 0) * cover * k), cover, fit: k, dev: f.dev, flu: r.flu, pros: r.pros };
   if (k < 1 && !(nw > 1)) words.forEach(w => { if (w.score != null) w.score = Math.round(w.score * k); });
   if (long < 0.35) out.bad = "long"; else if (fit <= 0.02 || cover < 0.34) out.bad = "other";
   return out;
@@ -338,13 +338,15 @@ function spSpeechOnly(raw) {
   const a = spTrim(raw); if (spVoiced(a) < 0.04) throw { vn: SP_BAD.noise, code: "noise" }; return { a, z };
 }
 /* Chấm một câu/từ đọc theo mẫu */
-async function spCheckText(blob, text, say, which = "phx") {
+async function spCheckText(blob, text, say, which = "phx", lesson) {
   say?.("Đang nghe…");
   const { a, z } = spSpeechOnly(await spDecode(blob)), exp = await spExpected(text);
   if (!exp.some(x => x.ph)) throw { vn: "Chưa có phiên âm cho câu này." };
   say?.("Đang chấm từng âm…");
-  await spLoad(which); const L = await spLogp(a, null, which), r = spStrict(L, exp, z.speech);
+  await Promise.all([spLoad(which), spLoadModel()]); const L = await spLogp(a, null, which), r = spStrict(L, exp, z.speech, a);
   if (r.bad) throw { vn: SP_BAD[r.bad], code: r.bad };
+  if (exp.length === 1 && SP.model && r.words[0].score != null) { r.words[0].score = spSolo(r.words[0].score); r.score = spSolo(r.score); }
+  if (exp.length === 1) { const rv = spRivals(text, lesson); if (rv.length) { const Ls = [L], other = which === "phx" ? "ph" : "phx"; if (SP[other]) try { Ls.push(await spLogp(a, null, other)); } catch {} spApplyVs(r, await spContest(a, Ls, exp[0].ph, rv)); } }
   spClipInfo(r, L, a); r.dur = +(a.length / 16000).toFixed(1); r.level = z.level; return r;
 }
 /* Gắn mốc giây của từng từ và âm thanh đã thu, để bấm nghe lại đúng từ bạn đọc */

@@ -12449,6 +12449,120 @@ window.__bootApp = boot;
 .sk4-next{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:4px}
 </style>
 <script>
+/* ===== Bộ chấm nhiều tham số =====
+   Thay vì một con số GOP cho mỗi âm, máy đo khoảng 20 tham số cho mỗi âm (độ khớp, độ rõ, âm nghe gần giống, độ dài, âm đứng cạnh, vị trí trong từ,
+   trọng âm, năng lượng…), 10 tham số cho mỗi từ và 20 tham số cho cả câu (nhịp, chỗ ngừng, cao độ, tốc độ…), rồi đưa qua các cây quyết định
+   học từ điểm của 5 giám khảo trên speechocean762 (người học thật). Chạy trong máy, không gọi AI. Mô hình nằm ở sp/score.json */
+/* Năng lượng và cao độ (khung 10 ms, 70–400 Hz) */
+function spTone(a) {
+  const H = 160, n = Math.max(1, Math.floor((a.length - 740) / H) + 1), en = new Float32Array(n), f0 = new Float32Array(n); let mx = 0;
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = i * H; j < i * H + 320; j++) { const v = a[j] || 0; s += v * v; } en[i] = Math.sqrt(s / 320); if (en[i] > mx) mx = en[i]; }
+  const thr = Math.max(mx * 0.05, 0.002), K = 95, c = new Float64Array(K);
+  for (let i = 0; i < n; i++) {
+    if (en[i] < thr) continue; const o = i * H; let m = 0; for (let j = 0; j < 512; j += 2) m += a[o + j] || 0; m /= 256; let ex = 1e-9; for (let j = 0; j < 512; j += 2) { const x = (a[o + j] || 0) - m; ex += x * x; }
+    let best = -1; for (let k = 0; k < K; k++) { const l = o + 40 + k * 2; let my = 0; for (let j = 0; j < 512; j += 2) my += a[l + j] || 0; my /= 256; let xy = 0, yy = 1e-9; for (let j = 0; j < 512; j += 2) { const y = (a[l + j] || 0) - my; xy += ((a[o + j] || 0) - m) * y; yy += y * y; } c[k] = xy / Math.sqrt(ex * yy); if (c[k] > best) best = c[k]; }
+    let k = 0; while (k < K && c[k] < best * 0.93) k++; while (k + 1 < K && c[k + 1] > c[k]) k++;
+    if (c[k] > 0.5) f0[i] = 16000 / (40 + k * 2);
+  }
+  /* bỏ khung lẻ nhảy quãng tám */
+  for (let i = 1; i < n - 1; i++) if (f0[i] && f0[i - 1] && f0[i + 1] && Math.abs(Math.log2(f0[i] / f0[i - 1])) > 0.4 && Math.abs(Math.log2(f0[i] / f0[i + 1])) > 0.4) f0[i] = f0[i - 1];
+  return { en, f0 };
+}
+const spMed = v => { if (!v.length) return 0; const s = v.slice().sort((x, y) => x - y); return s[s.length >> 1]; }, spAvg = v => v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0, spSd = v => { const m = spAvg(v); return v.length ? Math.sqrt(spAvg(v.map(x => (x - m) ** 2))) : 0; };
+/* Tham số cho từng âm. L: kết quả spLogp; exp: [{w, ph}] (chỉ gồm từ đã đọc); a: âm thanh đã cắt hai đầu */
+function spFeats(L, exp, a, tone) {
+  const S = L.sharp || L, seq = [], own = [], ctx = spCtx(exp); exp.forEach((w, k) => (w.ph || []).forEach((p, j) => { seq.push(A2I[phBase(p)]); own.push([k, j]); }));
+  const segs = spAlign(L, seq), n = seq.length, T = tone || spTone(a), step = L.step || 0.02, base = [];
+  const nbOf = r => { let mx = -Infinity; for (let v = 0; v < NPH; v++) mx = Math.max(mx, r[v]); let z = 0; for (let v = 0; v < NPH; v++) z += Math.exp(r[v] - mx); return mx + Math.log(z); };
+  const lse = (r, ids) => { let z = 0; for (const v of ids) z += Math.exp(r[v]); return Math.log(z + 1e-10); };
+  /* CTC chỉ "bật" ở một khung cho mỗi âm: lấy ranh giới âm ở giữa hai lần bật để có độ dài thật hơn */
+  const mid = segs.map(f => f.length ? (f[0] + f[f.length - 1]) / 2 : null); for (let i = 0; i < n; i++) if (mid[i] == null) mid[i] = i ? mid[i - 1] : 0;
+  for (let i = 0; i < n; i++) {
+    const fr = segs[i], [k, j] = own[i], w = exp[k], p = w.ph[j], ids = [...new Set([seq[i], ...phAlts(w.w, p, j, w.ph.length), ...ctx[k][j].alts.map(x => A2I[x])])];
+    let g = -12, gt = -12, pk = -12, pk1 = -12, nb = 0, comp = 0, cost = 12;
+    if (fr.length) {
+      const acc = new Float64Array(NPH); cost = 0; pk = pk1 = -Infinity;
+      for (const t of fr) { const r = L[t], z = nbOf(r); for (let v = 0; v < NPH; v++) acc[v] += r[v] - z; pk = Math.max(pk, lse(r, ids)); pk1 = Math.max(pk1, lse(S[t], ids)); nb = Math.max(nb, 1 - Math.exp(S[t][NPH])); let b = -Infinity; for (const v of S[t]) if (v > b) b = v; cost += b - S[t][seq[i]]; }
+      gt = acc[seq[i]] / fr.length; g = Math.max(...ids.map(v => acc[v] / fr.length)); let b = -Infinity; for (let v = 0; v < NPH; v++) if (!ids.includes(v)) b = Math.max(b, acc[v] / fr.length); comp = b - g;
+    }
+    const lo = i ? (mid[i - 1] + mid[i]) / 2 : mid[i] - 3, hi = i < n - 1 ? (mid[i] + mid[i + 1]) / 2 : mid[i] + 4, f0 = Math.max(0, Math.round(lo * step * 100)), f1 = Math.max(f0 + 1, Math.round(hi * step * 100)); let e = 0, c = 0, pt = []; for (let f = f0; f < f1 && f < T.en.length; f++) { e += T.en[f]; c++; if (T.f0[f]) pt.push(T.f0[f]); }
+    base.push({ k, j, p, g, gt, pk, pk1, nb, comp, cost, nf: fr.length, dur: Math.min(0.6, (hi - lo) * step), gap: i ? (mid[i] - mid[i - 1]) * step : 0, en: c ? e / c : 0, f0: spMed(pt), t: mid[i] * step });
+  }
+  const mg = spAvg(base.map(x => Math.max(-6, x.g))), md = spMed(base.map(x => x.dur)) || 0.08, me = spMed(base.map(x => x.en)) || 1e-4, wg = exp.map((_, k) => spAvg(base.filter(x => x.k === k).map(x => Math.max(-6, x.g))));
+  const ph = base.map((x, i) => { const w = exp[x.k], l = w.ph.length, st = /\d/.test(x.p) ? +x.p.slice(-1) : -1;
+    return [x.g, x.gt, x.pk, x.pk1, x.nb, x.comp, x.cost, x.nf, x.dur, x.dur / md, x.gap, i ? base[i - 1].g : 0, i < n - 1 ? base[i + 1].g : 0, wg[x.k], mg, isVowel(x.p) ? 1 : 0, st, x.j === 0 ? 1 : 0, x.j === l - 1 ? 1 : 0, l, Math.log((x.en + 1e-5) / me), seq[i]].map(v => +v.toFixed(4)); });
+  return { ph, base, tone: T, md, me };
+}
+/* Tham số cho từng từ (dùng điểm âm đã đoán) */
+function spWordFeats(F, exp, ps) {
+  return exp.map((w, k) => { const id = F.base.map((x, i) => i).filter(i => F.base[i].k === k); if (!id.length) return null; const s = id.map(i => ps[i]), g = id.map(i => Math.max(-6, F.base[i].g)), so = s.slice().sort((x, y) => x - y);
+    return [spAvg(s), so[0], so[1] ?? so[0], spAvg(g), Math.min(...g), id.length, spAvg(id.map(i => Math.min(12, F.base[i].cost))), spAvg(id.map(i => F.base[i].dur)) / (F.md || 0.08), F.base[id[0]].gap, spAvg(ps)].map(v => +v.toFixed(4)); });
+}
+/* Trọng âm của từ nhiều âm tiết: âm tiết nào dài, to và cao hơn. Trả về [tham số…] cho từ có từ 2 nguyên âm */
+function spStressFeats(F, exp, k) {
+  const v = F.base.filter(x => x.k === k && isVowel(x.p)); if (v.length < 2) return null; const main = v.findIndex(x => /1$/.test(x.p)); if (main < 0) return null;
+  const f = v.map(x => x.f0).filter(Boolean), mf = spMed(f) || 150, E = v.map(x => Math.log(x.en + 1e-5)), D = v.map(x => Math.log(x.dur + 0.02)), P0 = v.map(x => x.f0 ? 12 * Math.log2(x.f0 / mf) : -1);
+  const oth = a => { const o = a.filter((_, i) => i !== main); return [a[main] - Math.max(...o), a[main] - spAvg(o)]; };
+  const z = v.map((_, i) => 0.9 * (D[i] - spAvg(D)) + 0.8 * (E[i] - spAvg(E)) + 0.08 * (P0[i] - spAvg(P0)) - (i === v.length - 1 && F.base.filter(x => x.k === k).slice(-1)[0] === v[i] ? 0.15 : 0)); let top = 0; z.forEach((x, i) => { if (x > z[top]) top = i; });
+  return { x: [...oth(E), ...oth(D), ...oth(P0), v.length, main, spAvg(v.map(q => Math.max(-6, q.g))), top === main ? 1 : 0, z[main] - Math.max(...z.filter((_, i) => i !== main))].map(q => +q.toFixed(4)), top, main, n: v.length };
+}
+/* Tham số cho cả câu */
+function spUttFeats(F, exp, ps, ws, a, dev) {
+  const b = F.base, s = ps.slice().sort((x, y) => x - y), q = f => s[Math.min(s.length - 1, Math.floor(f * s.length))], span = Math.max(0.2, b[b.length - 1].t - b[0].t), z = spPauses(a), nw = exp.filter(w => w.ph).length, W = ws.filter(x => x != null);
+  const wgap = []; for (let i = 1; i < b.length; i++) if (b[i].k !== b[i - 1].k) wgap.push(b[i].gap); const inn = []; for (let i = 1; i < b.length; i++) if (b[i].k === b[i - 1].k) inn.push(b[i].gap);
+  const f = Array.from(F.tone.f0).filter(Boolean), mf = spMed(f) || 150, st = f.map(x => 12 * Math.log2(x / mf)).filter(x => Math.abs(x) < 14).sort((x, y) => x - y), vd = b.filter(x => isVowel(x.p)).map(x => x.dur); let npvi = 0; for (let i = 1; i < vd.length; i++) npvi += Math.abs(vd[i] - vd[i - 1]) / ((vd[i] + vd[i - 1]) / 2 + 1e-3); npvi = vd.length > 1 ? npvi / (vd.length - 1) : 0;
+  const str = b.filter(x => /1$/.test(x.p)).map(x => x.dur), uns = b.filter(x => /0$/.test(x.p)).map(x => x.dur);
+  return [spAvg(ps), q(0.1), q(0.25), q(0.5), spAvg(W), W.length ? Math.min(...W) : 0, b.length / span, nw / span, z.pauses.length, z.pauses.reduce((x, y) => x + y.len, 0) / span, z.pauses.reduce((x, y) => Math.max(x, y.len), 0), spAvg(wgap), spMed(wgap), spAvg(inn), spSd(inn), npvi, spSd(st), st.length ? st[Math.floor(st.length * 0.95)] - st[Math.floor(st.length * 0.05)] : 0, str.length && uns.length ? spAvg(str) / (spAvg(uns) + 1e-3) : 1, Math.min(12, dev), b.length, nw, spAvg(b.map(x => Math.max(-6, x.g)))].map(v => +v.toFixed(4));
+}
+/* ----- Cây quyết định: [thuộc tính, ngưỡng, trái, phải, lá] ----- */
+function spLoadModel() { return SP.modelP ||= fetch(spBase() + "score.json").then(r => { if (!r.ok) throw new Error("score " + r.status); return r.json(); }).then(m => SP.model = m).catch(e => { SP.modelP = null; console.warn("Chưa tải được bộ chấm nhiều tham số, dùng cách chấm cũ", e); return null; }); }
+function spTree(trees, x) { let s = 0; for (const [F, T, A, B, V] of trees) { if (!F.length) { s += V[0]; continue; } let i = 0; while (i >= 0) i = x[F[i]] <= T[i] ? A[i] : B[i]; s += V[-i - 1]; } return s; }
+const spMap = (C, x) => { if (x <= C[0][0]) return C[0][1]; for (let i = 1; i < C.length; i++) if (x <= C[i][0]) { const [a, p] = C[i - 1], [b, q] = C[i]; return p + (x - a) / (b - a) * (q - p); } return C[C.length - 1][1]; };
+/* Đổi thang giám khảo sang 0–100: âm 0–2, từ và câu 0–10. Đỏ (<50) đặt ở mức mà phần lớn lần báo lỗi là lỗi thật */
+const SC_PH = [[0, 0], [1, 30], [1.3, 50], [1.65, 70], [1.85, 82], [1.95, 92], [1.99, 100]], SC_WD = [[2, 0], [4, 28], [6.5, 50], [8, 65], [9, 78], [9.7, 90], [9.97, 100]], SC_UT = [[2, 5], [4, 30], [5.5, 48], [6.5, 60], [7.3, 72], [8, 83], [8.7, 93], [9.1, 100]];
+/* Chấm lại kết quả r (từ spGOP) bằng mô hình. exp: đúng các từ trong r.words */
+function spModelScore(L, exp, r, a, dev) {
+  const M = SP.model?.[L.m === "phx" ? "phx" : "ph"]; if (!M || !a) return r;
+  const F = spFeats(L, exp, a); if (!F.ph.length) return r; const ps = F.ph.map(x => Math.max(0, Math.min(2, spTree(M.ph, x)))), wf = spWordFeats(F, exp, ps), ws = wf.map(x => x && Math.max(0, Math.min(10, spTree(M.w, x)))); let i = 0;
+  const words = r.words.map((w, k) => { if (!w.phones?.length) return w;
+    const phones = w.phones.map(x => { let s = Math.round(spMap(SC_PH, ps[i++])); if (x.elided) s = Math.max(s, 76); if (phBase(x.p) === "OY") s = Math.max(s, x.s); /* /ɔɪ/ quá hiếm trong dữ liệu học */ return { ...x, s, heard: s < 70 ? x.heard : null, miss: x.miss && s < 50 }; });
+    const st = spStressFeats(F, exp, k), q = st && spTree(M.stress, st.x), z = { ...w, phones, score: Math.max(Math.round(spMap(SC_WD, ws[k])), w.phones.some(x => phBase(x.p) === "OY") ? w.score || 0 : 0) };
+    if (st && 1 / (1 + Math.exp(-q)) > STRESS_T[L.m === "phx" ? "phx" : "ph"] && st.top !== st.main) z.stress = { got: st.top, want: st.main, n: st.n };
+    return z; });
+  const sc = words.filter(w => w.score != null), avg = sc.length ? sc.reduce((x, w) => x + w.score * w.phones.length, 0) / Math.max(1, sc.reduce((x, w) => x + w.phones.length, 0)) : null, out = { ...r, words, score: avg == null ? null : Math.round(avg) };
+  /* Điểm cả câu, độ trôi chảy, ngữ điệu: chỉ khi đọc từ 3 từ và không quá dài (mô hình học từ câu đọc ngắn) */
+  if (sc.length >= 3 && sc.length <= 30) { const u = spUttFeats(F, exp, ps, ws, a, dev), t = n => Math.round(spMap(SC_UT, spTree(M[n], u))); out.score = Math.round(0.6 * t("total") + 0.4 * avg); out.flu = t("fluency"); out.pros = t("prosodic"); }
+  return out;
+}
+/* ----- So với từ dễ nhầm -----
+   Điểm trung bình các âm che mất một âm sai duy nhất: đọc “ship” thành “sheep” vẫn đúng 2/3 âm nên vẫn cao.
+   Vì vậy với từ đơn, máy so thẳng: tiếng vừa thu giống từ cần đọc hơn hay giống từ dễ nhầm hơn. */
+const VS_T = 1.5;
+/* Bộ chấm học từ những từ nằm trong câu. Từ đọc riêng lẻ đo dao động hơn (người bản xứ cũng có lúc chỉ 62), nên nới mốc giữa thang lại cho công bằng */
+const spSolo = s => s <= 40 ? s : s < 62 ? Math.round(40 + (s - 40) * 32 / 22) : Math.round(72 + (s - 62) * 28 / 38);
+function spRivals(text, lesson) {
+  const w = spKey(text); if (/\s/.test(String(text).trim()) || !SP.lexData) return []; const me = spWordPh(SP.lexData, w); if (!me) return []; const mine = me.map(phBase).join(" "), out = new Map();
+  const add = (ph, name) => { const k = ph.map(phBase).join(" "); if (k !== mine && !out.has(k)) out.set(k, { ph: ph.map(phBase), w: name }); };
+  for (const l of PR_LESSONS) for (const p of l.pairs || []) { if (p.some(x => /\s/.test(x))) continue; const i = p.findIndex(x => spKey(x) === w); if (i >= 0) { const ph = spWordPh(SP.lexData, p[1 - i]); if (ph) add(ph, p[1 - i]); } }
+  /* Từ không có cặp sẵn: đổi đúng âm của bài học sang âm hay nhầm với nó */
+  if (!out.size && lesson?.ph?.length === 2 && lesson.pairs.some(p => { const [a, b] = p.map(q => (spWordPh(SP.lexData, q) || []).map(phBase)); return a.length && a.length === b.length && a.filter((q, i) => q !== b[i]).length === 1; })) { const [x, y] = lesson.ph; me.forEach((p, i) => { const b = phBase(p), z = b === x ? y : b === y ? x : null; if (z && !(i && phBase(me[i - 1]) === "S")) add(me.map((q, j) => j === i ? z : q), null); }); }
+  return [...out.values()].slice(0, 4);
+}
+async function spContest(a, Ls, ph, rivals) {
+  const tot = (L, q) => spAlign(L.sharp || L, q.map(x => A2I[x])).tot ?? -1e9, me = ph.map(phBase); let worst = null;
+  for (const v of rivals) { const d = Ls.reduce((s, L) => s + tot(L, me) - tot(L, v.ph), 0) / Ls.length; if (!worst || d < worst.d) worst = { ...v, d: +d.toFixed(1) }; } return worst;
+}
+/* Ghép kết quả so sánh vào điểm của từ */
+function spApplyVs(r, v) {
+  const w = r.words[0]; if (!v || !w?.phones?.length) return r; r.vs = { w: v.w, ipa: arpaIpa(v.ph), d: v.d, bad: v.d < -VS_T, unsure: v.d >= -VS_T && v.d < 0 };
+  const same = v.ph.length === w.phones.length;
+  if (r.vs.bad) { w.phones = w.phones.map((x, i) => same && phBase(x.p) !== v.ph[i] ? { ...x, s: Math.min(x.s, 35), heard: v.ph[i] } : x); w.score = Math.min(w.score, 45); r.score = Math.min(r.score, 45); }
+  else if (r.vs.unsure) { w.score = Math.min(w.score, 80); r.score = Math.min(r.score, 80); }
+  else if (v.d > VS_T && r.fit >= 0.9 && w.phones.every(x => x.s >= 40)) { w.score = Math.max(w.score, 72); r.score = Math.max(r.score, 72); }
+  return r;
+}
+const STRESS_T = { ph: 0.136, phx: 0.125 }; /* báo nhầm khoảng 3% số từ đọc đúng */
+
 /* ===== Bộ nhận diện giọng nói chạy ngay trên máy (không gọi AI) =====
    - Whisper small.en: chép lời khi luyện nói tự do
    - HuBERT âm vị (Peacockery/hubert-base-phoneme-en, Apache-2.0): chấm nhanh từng âm theo GOP (shadowing, căn câu bài nghe)
@@ -12767,16 +12881,16 @@ function spFit(L, exp) {
   return { dev: segs.tot == null ? 99 : (free - segs.tot) / Math.max(1, seq.length), cost, n: seq.length };
 }
 /* Chấm có kiểm tra. speech = số giây có tiếng. Trả về kết quả như spGOP, thêm cover (tỉ lệ đã đọc), fit, unread; bad = lý do không chấm được */
-function spStrict(L, exp, speech) {
-  const G = SP_GATE[L.m === "phx" ? "phx" : "ph"], r0 = spGOP(L, exp), f0 = spFit(L, exp), N = f0.n, nw = exp.filter(w => w.ph).length;
+function spStrict(L, exp, speech, a16) {
+  const G = SP_GATE[L.m === "phx" ? "phx" : "ph"], r0 = spGOP(L, exp), nw0 = exp.filter(w => w.ph).length, weak = nw0 === 1 && PH_FUNC.has(spKey(exp[0].w)) && exp[0].ph ? spFit(L, [{ ...exp[0], ph: exp[0].ph.map(p => isVowel(phBase(p)) ? "AH" : p) }]) : null, f1 = spFit(L, exp), f0 = weak && weak.dev < f1.dev ? weak : f1 /* từ nhỏ đọc dạng nhẹ (to → /tə/) cũng là đúng */, N = f0.n, nw = exp.filter(w => w.ph).length;
   const unread = exp.map((w, k) => !!w.ph && nw > 1 && ((f0.cost[k] > G.cost && r0.words[k].score < 60) || r0.words[k].score < 12));
   const kept = exp.map((_, k) => k).filter(k => !unread[k]), ph = kept.filter(k => exp[k].ph); if (!ph.length) return { ...r0, bad: "other", cover: 0, fit: 0 };
-  const some = unread.some(Boolean), sub = some ? kept.map(k => exp[k]) : exp, r = some ? spGOP(L, sub) : r0, f = some ? spFit(L, sub) : f0;
-  const a = Math.min(1, Math.max(0, (f.n - 6) / 6)), sh = 1 + 0.25 * Math.max(0, 3 - f.n) /* từ 1–2 âm: số đo dao động nhiều hơn */, lo = G.w[0] * sh * (1 - a) + G.s[0] * a, hi = G.w[1] * sh * (1 - a) + G.s[1] * a, fit = Math.min(1, Math.max(0, (hi - f.dev) / (hi - lo))), cover = f.n / N;
+  const some = unread.some(Boolean), sub = some ? kept.map(k => exp[k]) : exp, f = some ? spFit(L, sub) : f0, r1 = some ? spGOP(L, sub) : r0, r = typeof spModelScore === "function" ? spModelScore(L, sub, r1, a16, f.dev) : r1;
+  const a = Math.min(1, Math.max(0, (f.n - 6) / 6)), sh = 1 + 0.25 * Math.max(0, 3 - f.n) /* từ 1–2 âm: số đo dao động nhiều hơn */, lo = G.w[0] * sh * (1 - a) + G.s[0] * a, hi = G.w[1] * sh * (1 - a) + G.s[1] * a, fit0 = Math.min(1, Math.max(0, (hi - f.dev) / (hi - lo))), fit = weak && fit0 > 0.3 ? 1 : fit0, cover = f.n / N;
   /* Từ hoặc cụm ngắn: nói dài hơn hẳn mức cần thì là đọc nhiều lần hoặc nói thứ khác */
   const long = N <= 8 && speech != null ? Math.min(1, Math.max(0, 1 - (speech - 0.45 - 0.16 * N) / 0.6)) : 1;
   const words = exp.map((w, k) => unread[k] ? { ...r0.words[k], score: 0, phones: [], unread: true } : r.words[kept.indexOf(k)]);
-  const k = fit * long, out = { words, raw: r.score, score: Math.round((r.score || 0) * cover * k), cover, fit: k, dev: f.dev };
+  const k = fit * long, out = { words, raw: r.score, score: Math.round((r.score || 0) * cover * k), cover, fit: k, dev: f.dev, flu: r.flu, pros: r.pros };
   if (k < 1 && !(nw > 1)) words.forEach(w => { if (w.score != null) w.score = Math.round(w.score * k); });
   if (long < 0.35) out.bad = "long"; else if (fit <= 0.02 || cover < 0.34) out.bad = "other";
   return out;
@@ -12789,13 +12903,15 @@ function spSpeechOnly(raw) {
   const a = spTrim(raw); if (spVoiced(a) < 0.04) throw { vn: SP_BAD.noise, code: "noise" }; return { a, z };
 }
 /* Chấm một câu/từ đọc theo mẫu */
-async function spCheckText(blob, text, say, which = "phx") {
+async function spCheckText(blob, text, say, which = "phx", lesson) {
   say?.("Đang nghe…");
   const { a, z } = spSpeechOnly(await spDecode(blob)), exp = await spExpected(text);
   if (!exp.some(x => x.ph)) throw { vn: "Chưa có phiên âm cho câu này." };
   say?.("Đang chấm từng âm…");
-  await spLoad(which); const L = await spLogp(a, null, which), r = spStrict(L, exp, z.speech);
+  await Promise.all([spLoad(which), spLoadModel()]); const L = await spLogp(a, null, which), r = spStrict(L, exp, z.speech, a);
   if (r.bad) throw { vn: SP_BAD[r.bad], code: r.bad };
+  if (exp.length === 1 && SP.model && r.words[0].score != null) { r.words[0].score = spSolo(r.words[0].score); r.score = spSolo(r.score); }
+  if (exp.length === 1) { const rv = spRivals(text, lesson); if (rv.length) { const Ls = [L], other = which === "phx" ? "ph" : "phx"; if (SP[other]) try { Ls.push(await spLogp(a, null, other)); } catch {} spApplyVs(r, await spContest(a, Ls, exp[0].ph, rv)); } }
   spClipInfo(r, L, a); r.dur = +(a.length / 16000).toFixed(1); r.level = z.level; return r;
 }
 /* Gắn mốc giây của từng từ và âm thanh đã thu, để bấm nghe lại đúng từ bạn đọc */
@@ -13383,9 +13499,9 @@ const micFlush = () => { micKeep(false); if (MIC.pend) { MIC.pend = false; rende
 /* Thu một đoạn. auto = tự dừng khi im lặng; không auto thì chỉ dừng khi bạn bấm (hoặc tới maxSec).
    expect = số giây câu mẫu: chưa nói được chừng đó thì chờ lâu gấp đôi trước khi tự dừng, vì có thể bạn đang nghĩ từ tiếp theo.
    Trả về {blob, why: "user"|"quiet"|"idle"|"max", secs, spoke} */
-async function micTake({ maxSec = 60, auto = false, quietSec = 2.5, idleSec = 10, expect = 0, onState, hold = false } = {}) {
+async function micTake({ along = false, maxSec = 60, auto = false, quietSec = 2.5, idleSec = 10, expect = 0, onState, hold = false } = {}) {
   if (MIC.rec) MIC.rec.cancel(); if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") throw { name: "nomic" };
-  micQuiet(); const me = MIC.rec = { hold, route: UI.route, stop: () => { me.early = "user"; }, cancel: () => { me.early = "cancel"; } }; SHW.rec = me; onState?.("open");
+  micQuiet(); const me = MIC.rec = { hold, along, route: UI.route, stop: () => { me.early = "user"; }, cancel: () => { me.early = "cancel"; } }; SHW.rec = me; onState?.("open");
   let stream, ac = null, iv = 0; const off = () => { clearInterval(iv); try { ac?.close(); } catch {} stream?.getTracks().forEach(t => t.stop()); if (MIC.rec === me) { MIC.rec = null; SHW.rec = null; } };
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -13428,7 +13544,7 @@ function micGuard() {
   window.addEventListener("hashchange", () => { if (MIC.rec && !MIC.rec.hold && UI.room?.phase !== "run") MIC.rec.cancel(); });
   /* Đang thu thì không cho phát mẫu, nếu không micro thu luôn giọng mẫu */
   const busy = () => { toast("Đang ghi âm. Bấm Xong rồi hãy nghe."); }, P0 = HTMLMediaElement.prototype, _p = P0.play;
-  P0.play = function () { if (MIC.rec) { busy(); return Promise.reject(new DOMException("recording", "AbortError")); } return _p.apply(this, arguments); };
+  P0.play = function () { if (MIC.rec && !MIC.rec.along) { busy(); return Promise.reject(new DOMException("recording", "AbortError")); } return _p.apply(this, arguments); };
   try { const _s = speechSynthesis.speak; speechSynthesis.speak = function (u) { if (MIC.rec) { busy(); setTimeout(() => u.onend?.(), 0); return; } return _s.call(speechSynthesis, u); }; } catch {}
 }
 /* Hộp ghi âm: bấm để nói, bấm lần nữa khi nói xong thì chấm. Hết giờ mà chưa bấm Xong thì KHÔNG tự chấm, hỏi lại bạn */
@@ -13448,7 +13564,7 @@ function recBox(onBlob, opts = {}) {
     try {
       const r = await micTake({ maxSec: opts.max || 60, hold: true, onState: (st, x) => { if (st !== "rec") return; if (phase !== "rec") { set("rec", ""); info.textContent = "🎤 Nói đi! " + (opts.hint || "Nói xong bấm Xong."); }
         lvl.style.width = Math.round(x.level * 100) + "%"; btn.textContent = `■ Xong (${mmss(Math.floor(x.el))})`; if (x.left <= 5) info.textContent = `Còn ${Math.max(0, Math.ceil(x.left))} giây`; } });
-      if (r.why === "max") { micKeep(true); set("idle", "● Nói lại"); info.textContent = "Hết thời gian thu, máy chưa chấm."; after.replaceChildren(h("button", { class: "btn btn-primary small", type: "button", onclick: () => judge(r.blob) }, "Chấm đoạn này"), h("button", { class: "btn btn-quiet small", type: "button", onclick: () => micPlay(r.blob) }, "▶ Nghe lại")); return; }
+      if (r.why === "max" && !opts.autoMax) { micKeep(true); set("idle", "● Nói lại"); info.textContent = "Hết thời gian thu, máy chưa chấm."; after.replaceChildren(h("button", { class: "btn btn-primary small", type: "button", onclick: () => judge(r.blob) }, "Chấm đoạn này"), h("button", { class: "btn btn-quiet small", type: "button", onclick: () => micPlay(r.blob) }, "▶ Nghe lại")); return; }
       await judge(r.blob);
     } catch (e) { set("idle", idle); info.textContent = micErr(e); }
   } }, idle);
@@ -13486,7 +13602,8 @@ function wordDetail(w, r) {
     h("div", { class: "row", style: "gap:10px;align-items:center" }, h("b", { class: "sp-w" }, w.w), phoneLine(w), scoreChip(w.score), sayBtn(w.w, "🔊 Mẫu"), r?.a16 && w.at ? h("button", { type: "button", class: "btn btn-quiet sp-say", onclick: () => spMine(r, w.at) }, "▶ Bạn đọc") : null),
     bad.length ? h("ul", { class: "gex" }, [...new Set(bad.map(phTip))].map(t => h("li", null, t))) : null,
     mid.length ? h("p", { class: "small", style: "margin:0" }, "Gần đúng, đọc rõ hơn: " + [...new Set(mid.map(x => "/" + x.ipa + "/"))].join(", ") + ".") : null,
-    !bad.length && !mid.length ? h("p", { class: "small", style: "margin:0;color:var(--good,#1a7f37)" }, "Từ này đọc tốt.") : null);
+    w.stress ? h("p", { class: "note warn small", style: "margin:0" }, `Trọng âm: có vẻ bạn nhấn âm tiết ${w.stress.got + 1}, đúng là âm tiết ${w.stress.want + 1}. Đọc âm tiết ${w.stress.want + 1} dài hơn, to hơn và cao giọng hơn.`) : null,
+    !bad.length && !mid.length && !w.stress ? h("p", { class: "small", style: "margin:0;color:var(--good,#1a7f37)" }, "Từ này đọc tốt.") : null);
 }
 function resultView(r, opts = {}) {
   const det = h("div");
@@ -13496,7 +13613,8 @@ function resultView(r, opts = {}) {
   /* Gom âm cả câu: âm đọc tốt và âm cần luyện */
   const by = {}; for (const w of scored) for (const x of w.phones || []) { const g = by[x.ipa] ||= [0, 0]; g[0]++; g[1] += x.s; }
   const avg = Object.entries(by).map(([k, [n, t]]) => [k, t / n]), weak = avg.filter(x => x[1] < 60).sort((a, b) => a[1] - b[1]).slice(0, 5), good = avg.filter(x => x[1] >= 85).sort((a, b) => b[1] - a[1]).slice(0, 6), nW = scored.length;
-  return h("div", { class: "stack sp-res", style: "gap:8px" }, h("div", { class: "row" }, h("span", { class: "eyebrow" }, opts.label || "Kết quả"), scoreChip(r.score), r.a16 ? h("button", { class: "btn btn-quiet small", type: "button", onclick: () => spMine(r) }, "▶ Nghe giọng bạn") : null),
+  return h("div", { class: "stack sp-res", style: "gap:8px" }, h("div", { class: "row" }, h("span", { class: "eyebrow" }, opts.label || "Kết quả"), scoreChip(r.score), r.flu != null ? scoreChip(r.flu, "Trôi chảy ") : null, r.pros != null ? scoreChip(r.pros, "Ngữ điệu ") : null, r.a16 ? h("button", { class: "btn btn-quiet small", type: "button", onclick: () => spMine(r) }, "▶ Nghe giọng bạn") : null),
+    r.vs?.bad ? h("p", { class: "note warn small", style: "margin:0" }, "Máy nghe giống ", h("b", null, `${r.vs.w ? "“" + r.vs.w + "” " : ""}/${r.vs.ipa}/`), ` hơn là “${r.words[0].w}”. Sai đúng một âm là thành từ khác, nên điểm bị giữ ở mức chưa đạt.`, r.vs.w ? [" ", h("button", { class: "btn btn-quiet small", type: "button", onclick: () => spSay(r.words[0].w) }, "🔊 " + r.words[0].w), h("button", { class: "btn btn-quiet small", type: "button", onclick: () => spSay(r.vs.w) }, "🔊 " + r.vs.w)] : null) : r.vs?.unsure ? h("p", { class: "small muted", style: "margin:0" }, `Máy còn phân vân với ${r.vs.w ? "“" + r.vs.w + "”" : "/" + r.vs.ipa + "/"}. Đọc rõ hơn âm khác nhau giữa hai từ nhé.`) : null,
     miss.length ? h("p", { class: "note warn small", style: "margin:0" }, `Máy nghe thấy ${nW - miss.length}/${nW} từ. Chưa nghe thấy: ${miss.slice(0, 8).map(w => w.w).join(", ")}${miss.length > 8 ? "…" : ""}. Từ chưa đọc tính 0 điểm.`) : null,
     r.fit != null && r.fit < 0.8 ? h("p", { class: "note warn small", style: "margin:0" }, "Có tiếng khác lẫn vào hoặc bạn nói thêm ngoài phần cần đọc, nên điểm bị trừ. Đọc lại đúng một lần ở chỗ yên tĩnh.") : null,
     words, nW > 1 && (weak.length || good.length) ? h("div", { class: "row small", style: "gap:6px" }, weak.length ? [h("span", { class: "muted" }, "Cần luyện:"), weak.map(x => h("span", { class: "chip bad" }, "/" + x[0] + "/"))] : null, good.length ? [h("span", { class: "muted" }, "Đọc tốt:"), good.map(x => h("span", { class: "chip good" }, "/" + x[0] + "/"))] : null) : null,
@@ -13576,13 +13694,13 @@ function prGateView(l) {
   const kindName = { listen: "Nghe và chọn", word: "Đọc từ", sent: "Đọc cả câu" }[cur.t];
   let body;
   if (cur.t === "listen") {
-    if (!cur.played) { cur.played = true; setTimeout(() => spSay(cur.w), 120); }
-    body = [h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => spSay(cur.w) }, "🔊 Nghe lại"), h("span", { class: "small muted" }, "Chọn từ bạn nghe được")),
+    if (!cur.played) { cur.played = true; setTimeout(async () => { cur.v ||= await earPick(cur.l, cur.pair, UI.earLast); UI.earLast = cur.v; earPlay(cur.w, cur.v); }, 120); }
+    body = [h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => earPlay(cur.w, cur.v) }, "🔊 Nghe lại"), h("span", { class: "small muted" }, "Chọn từ bạn nghe được")),
       h("div", { class: "opts" }, cur.pair.map(x => h("button", { type: "button", class: "opt" + (G.picked ? (x === cur.w ? " right" : x === G.picked ? " wrong" : "") : ""), disabled: G.picked || null, onclick: () => { G.picked = x; render(); } }, x))),
       G.picked ? h("div", { class: "row" }, h("span", { class: "small" }, G.picked === cur.w ? "Đúng." : `Từ vừa đọc là “${cur.w}”. Mục này sẽ quay lại sau.`), h("button", { class: "btn btn-primary", type: "button", onclick: () => next(G.picked === cur.w) }, "Tiếp ›")) : null];
   } else {
     const need = cur.t === "word" ? PR_PASS.word : PR_PASS.sent;
-    const judge = async (blob, say) => { await spLoad("phx"); const r = await spCheckText(blob, cur.w, say); const sc = cur.t === "word" ? r.words[0]?.score : r.score; if (sc == null) throw { vn: "Máy chưa nghe rõ, đọc lại nhé." }; pronStat(r.words); G.res = { r, sc, ok: sc >= need }; render(); };
+    const judge = async (blob, say) => { await spLoad("phx"); const r = await spCheckText(blob, cur.w, say, "phx", cur.l); const sc = cur.t === "word" ? r.words[0]?.score : r.score; if (sc == null) throw { vn: "Máy chưa nghe rõ, đọc lại nhé." }; pronStat(r.words); G.res = { r, sc, ok: sc >= need }; render(); };
     body = [h("p", { class: "prompt", style: "margin:0;font-size:" + (cur.t === "word" ? "1.6rem" : "1.15rem") }, cur.w), h("div", { class: "row" }, sayBtn(cur.w, "🔊 Nghe mẫu", "btn"), h("span", { class: "small muted" }, `Cần ${need} điểm`)),
       spModelCard(["phx"]), spReady(["phx"]) && !G.res ? recBox(judge, { max: recMax(cur.w) }) : null,
       G.res ? resultView(G.res.r, { label: G.res.ok ? `Đạt (${G.res.sc})` : `Chưa đạt (${G.res.sc}/${need}), mục này sẽ quay lại sau` }) : null,
@@ -13609,16 +13727,16 @@ function pagePrLesson(l) {
   let s2 = null;
   if (l.pairs.length) {
     const Q = W.q ||= { n: 0, ok: 0, cur: null, picked: null };
-    const next = () => { const pair = l.pairs[Math.floor(Math.random() * l.pairs.length)]; Q.cur = { pair, w: pair[Math.random() < 0.5 ? 0 : 1] }; Q.picked = null; render(); setTimeout(() => spSay(Q.cur.w), 60); };
-    const body = !Q.cur ? h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: next }, Q.n ? "Làm lại" : "Bắt đầu nghe"), h("span", { class: "small muted" }, `${l.phr ? "Máy đọc một câu, bạn chọn câu nghe được" : "Máy đọc một từ, bạn chọn từ nghe được"}. Đúng ${PR_PASS.quiz}/8 là đạt.`))
-      : h("div", { class: "stack", style: "gap:8px" }, h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => spSay(Q.cur.w) }, "🔊 Nghe lại"), h("span", { class: "small muted" }, `Câu ${Math.min(8, Q.n + (Q.picked ? 0 : 1))}/8 · đúng ${Q.ok}`)),
+    const next = () => { const pair = l.pairs[Math.floor(Math.random() * l.pairs.length)]; const c = Q.cur = { pair, w: pair[Math.random() < 0.5 ? 0 : 1], v: "sp" }; Q.picked = null; render(); earPick(l, pair, Q.last).then(v => { if (Q.cur !== c) return; c.v = Q.last = v; earPlay(c.w, v); }); };
+    const body = !Q.cur ? h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: next }, Q.n ? "Làm lại" : "Bắt đầu nghe"), h("span", { class: "small muted" }, `${l.phr ? "Máy đọc một câu, bạn chọn câu nghe được" : "Mỗi lần một giọng khác nhau (Anh, Mỹ, nam, nữ), bạn chọn từ nghe được"}. Đúng ${PR_PASS.quiz}/8 là đạt.`))
+      : h("div", { class: "stack", style: "gap:8px" }, h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => earPlay(Q.cur.w, Q.cur.v) }, "🔊 Nghe lại"), h("span", { class: "small muted" }, `Câu ${Math.min(8, Q.n + (Q.picked ? 0 : 1))}/8 · đúng ${Q.ok}`)),
         h("div", { class: "opts" }, Q.cur.pair.map(x => h("button", { type: "button", class: "opt" + (Q.picked ? (x === Q.cur.w ? " right" : x === Q.picked ? " wrong" : "") : ""), disabled: Q.picked || null, onclick: () => { Q.picked = x; Q.n++; if (x === Q.cur.w) Q.ok++; if (Q.n >= 8) { st.quiz = Math.max(st.quiz || 0, Q.ok); prCheckDone(l); } render(); } }, x))),
-        Q.picked ? h("div", { class: "row" }, h("span", { class: "small" }, Q.picked === Q.cur.w ? "Đúng." : `Từ vừa đọc là “${Q.cur.w}”.`), Q.n < 8 ? h("button", { class: "btn btn-primary", type: "button", onclick: next }, "Câu tiếp ›") : h("button", { class: "btn", type: "button", onclick: () => { W.q = { n: 0, ok: 0, cur: null, picked: null }; render(); } }, `Xong: ${Q.ok}/8 · làm lại`)) : null);
+        Q.picked ? h("div", { class: "row" }, h("span", { class: "small" }, Q.picked === Q.cur.w ? "Đúng." : `Từ vừa đọc là “${Q.cur.w}”.`), earContrast(Q.cur.pair, Q.cur.v, Q.picked === Q.cur.w ? null : l), Q.n < 8 ? h("button", { class: "btn btn-primary", type: "button", onclick: next }, "Câu tiếp ›") : h("button", { class: "btn", type: "button", onclick: () => { W.q = { n: 0, ok: 0, cur: null, picked: null }; render(); } }, `Xong: ${Q.ok}/8 · làm lại`)) : null);
     s2 = h("section", { class: "card stack", style: "gap:10px" }, secH(2, "Nghe và chọn", st.quiz >= PR_PASS.quiz ? `Đã đạt (${st.quiz}/8)` : `Cần đúng ${PR_PASS.quiz}/8`), body);
   }
   /* 3. Đọc từ */
   const wp = prWordPass(l, st), cur = W.word;
-  const judgeW = async (blob, say) => { await spLoad("phx"); const r = await spCheckText(blob, cur, say);
+  const judgeW = async (blob, say) => { await spLoad("phx"); const r = await spCheckText(blob, cur, say, "phx", l);
     if (l.phr) { if (r.score == null) throw { vn: "Máy chưa nghe rõ cụm này." }; st.w[cur] = Math.max(st.w[cur] ?? 0, r.score); pronStat(r.words); W.res = { word: cur, r, tOk: true, sc: r.score, phrase: true }; award("speaking", 2); prCheckDone(l); render(); return; }
     const w = r.words[0]; if (!w || w.score == null) throw { vn: "Máy chưa nghe rõ từ này." };
     const tgt = w.phones.filter(x => l.ph.includes(phBase(x.p))), tOk = tgt.every(x => x.s >= PR_PASS.target), sc = tOk ? w.score : Math.min(w.score, PR_PASS.word - 1);
@@ -13667,7 +13785,7 @@ async function spAnalyze(blob, say) {
   const fl = fluencyOf(tr, pz);
   say?.("Đang chấm phát âm từng âm…");
   /* Bộ chép lời hay bịa ra câu tiếng Anh khi bạn im lặng, có tiếng ồn hoặc nói tiếng Việt: đối chiếu lại với âm thanh, không khớp thì không chấm */
-  const L = await spLogp(a, null, "phx"), r = spStrict(L, await spExpected(tr.text)); if (r.bad || (r.raw || 0) < 30) throw { vn: "Máy chưa nghe ra câu trả lời tiếng Anh nào rõ ràng, nên không chấm. Nói to, gần micro hơn rồi thử lại." };
+  const L = await spLogp(a, null, "phx"), r = (await spLoadModel(), spStrict(L, await spExpected(tr.text), null, a)); if (r.bad || (r.raw || 0) < 30) throw { vn: "Máy chưa nghe ra câu trả lời tiếng Anh nào rõ ràng, nên không chấm. Nói to, gần micro hơn rồi thử lại." };
   r.score = r.raw; spClipInfo(r, L, a);
   const bad = r.words.filter(w => w.score != null && !w.unread && w.score < 60).sort((x, y) => x.score - y.score).slice(0, 8).map(w => ({ w: w.w, ipa: w.ipa, score: w.score, tips: [...new Set(w.phones.filter(x => x.s < 50).map(phTip))].slice(0, 2) }));
   const by = {}; for (const w of r.words) for (const x of w.phones) if (x.s < 50) { const k = x.miss && x.last ? `thiếu âm cuối /${x.ipa}/` : x.heard ? `/${x.ipa}/ → /${phIpa(x.heard)}/` : `/${x.ipa}/ yếu`; by[k] = (by[k] || 0) + 1; }
@@ -13696,7 +13814,7 @@ const splSt = id => (P.spl ||= {})[id] ||= {};
 function pageSpeak() {
   loadSpeaks();
   if (UI.spTabSeen !== subEff("spTab")) { UI.spTabSeen = subEff("spTab"); UI.spView = null; try { gmStopAll(); } catch {} if (/^g-/.test(subEff("spTab") || "")) try { gemWarm("gm"); } catch {} }
-  const T = subMenu("spTab", [["pron", "Phát âm", null, () => [spPronTab()]], ["path", "Lộ trình nói", null, () => [spPathTab()]], ["shadow", "Shadowing", null, () => [spShadowTab()]], ["bank", "Luyện đề", null, () => [spBankTab()]], ["test", "Thi thử", null, () => [spTestTab()]], ["hist", "Kết quả", null, () => [spHistTab()]], ...(typeof SP_GAMES !== "undefined" ? SP_GAMES : [])]);
+  const T = subMenu("spTab", [["pron", "Phát âm", null, () => [spPronTab()]], ["path", "Lộ trình nói", null, () => [spPathTab()]], ["shadow", "Shadowing", null, () => [spShadowTab()]], ["r3", "Nói 3 vòng", "mới", () => [coR3Tab()]], ["bank", "Luyện đề", null, () => [spBankTab()]], ["test", "Thi thử", null, () => [spTestTab()]], ["hist", "Kết quả", null, () => [spHistTab()]], ...(typeof SP_GAMES !== "undefined" ? SP_GAMES : [])]);
   UI.spTabSeen = T.cur;
   return h("div", { class: "stack", style: "gap:18px" },
     pageHead("Speaking", "Nói, ghi âm và được chấm", "Phát âm, lộ trình nói, shadowing và luyện đề chấm ngay trên máy: chép lời, đo độ trôi chảy, chấm từng âm, không tốn lượt AI. Chỉ phần Thi thử mới nhờ AI chấm band theo 4 tiêu chí IELTS.", T.menu), ...T.body);
@@ -15313,13 +15431,14 @@ async function autoRec({ maxSec = 15, quietSec = 2.5, idleSec = 6, onState } = {
 function wordTimes(r, L) {
   return r.words.map(w => { const f = (w.phones || []).filter(x => x.fr); if (!f.length) return null; return { s: L.t[f[0].fr[0]], e: L.t[f[f.length - 1].fr[1]] + L.step }; });
 }
-async function shadowScore(text, blob, modelA16, modelDur) {
-  await spLoad("ph");
-  const { a: ua, z } = spSpeechOnly(await spDecode(blob)), exp = await spExpected(text); if (!exp.some(x => x.ph)) throw { vn: "Câu này chưa có phiên âm để chấm." };
-  const Lu = await spLogp(ua), ru = spStrict(Lu, exp, z.speech); if (ru.bad) throw { vn: SP_BAD[ru.bad], code: ru.bad };
+async function shadowScore(text, blob, modelA16, modelDur, along) {
+  const K = SP.phx ? "phx" : "ph"; await Promise.all([spLoad(K), spLoadModel()]);
+  const { a: ua, z } = spSpeechOnly(await spDecode(blob)); if (along && modelA16 && coLeak(ua, modelA16) > 0.5) throw { vn: "Micro thu luôn tiếng mẫu từ loa nên chưa chấm được. Nói đuổi thì cần đeo tai nghe.", code: "leak" };
+  const exp = await spExpected(text); if (!exp.some(x => x.ph)) throw { vn: "Câu này chưa có phiên âm để chấm." };
+  const Lu = await spLogp(ua, null, K), ru = spStrict(Lu, exp, z.speech, ua); if (ru.bad) throw { vn: SP_BAD[ru.bad], code: ru.bad };
   spClipInfo(ru, Lu, ua); const tu = wordTimes(ru, Lu);
   let tm = null, mSpan = modelDur || null;
-  if (modelA16) { const ma = spTrim(modelA16), Lm = await spLogp(ma, () => {}), rm = spGOP(Lm, exp); tm = wordTimes(rm, Lm); const v = tm.filter(Boolean); if (v.length) mSpan = v[v.length - 1].e - v[0].s; }
+  if (modelA16) { const ma = spTrim(modelA16), Lm = await spLogp(ma, () => {}, K), rm = spGOP(Lm, exp); tm = wordTimes(rm, Lm); const v = tm.filter(Boolean); if (v.length) mSpan = v[v.length - 1].e - v[0].s; }
   const vu = tu.filter(Boolean), uSpan = vu.length ? vu[vu.length - 1].e - vu[0].s : z.speech;
   const notes = []; let rhythm = null;
   if (tm && ru.cover >= 0.9) { /* thiếu từ thì nhịp và tốc độ không có ý nghĩa */
@@ -15337,21 +15456,24 @@ async function shadowScore(text, blob, modelA16, modelDur) {
   let speed = null;
   if (mSpan && uSpan && ru.cover >= 0.9) { const k = uSpan / mSpan; speed = { ratio: +k.toFixed(2), score: Math.max(0, Math.min(100, Math.round(100 - Math.abs(Math.log(k)) * 160))) };
     if (k > 1.25) notes.push(`Bạn nói chậm hơn mẫu khoảng ${Math.round((k - 1) * 100)}%. Thử nói liền các từ nhỏ (to, of, and) và bớt kéo dài từng từ.`); else if (k < 0.8) notes.push(`Bạn nói nhanh hơn mẫu khoảng ${Math.round((1 - k) * 100)}%, chú ý giữ rõ âm cuối.`); }
+  /* Ngữ điệu: so đường lên xuống giọng với mẫu */
+  let tone = null; if (modelA16 && ru.cover >= 0.9) try { const pm = gmPitch(spTrim(modelA16)), pu = gmPitch(ua); if (pu.filter(x => x.st != null).length >= 8 && pm.filter(x => x.st != null).length >= 8) { tone = gmCompare(pm, pu).score; if (tone < 55) notes.push("Ngữ điệu còn khác mẫu: nghe lại xem chỗ nào lên cao, chỗ nào hạ giọng ở cuối câu, rồi bắt chước cả cách lên xuống."); } } catch (e) { console.warn(e); }
+  for (const w of ru.words) if (w.stress) { notes.push(`Từ “${w.w}”: nhấn âm tiết ${w.stress.want + 1}, có vẻ bạn đang nhấn âm tiết ${w.stress.got + 1}.`); break; }
   /* Nhịp và tốc độ chỉ là điểm cộng thêm cho người đọc đúng câu: nhân với phần đã đọc, và tổng không vượt quá phát âm quá 8 điểm */
-  const pron = ru.score ?? 0, parts = [[pron, 0.7], [rhythm, 0.2], [speed?.score, 0.1]].filter(x => x[0] != null), wsum = parts.reduce((a, x) => a + x[1], 0);
+  const pron = ru.score ?? 0, parts = [[pron, 0.65], [rhythm, 0.15], [tone, 0.1], [speed?.score, 0.1]].filter(x => x[0] != null), wsum = parts.reduce((a, x) => a + x[1], 0);
   const avg = parts.reduce((a, x) => a + x[0] * x[1], 0) / wsum, total = Math.max(0, Math.round(Math.min(avg, pron + 8)));
   const linked = ru.words.flatMap(w => w.phones.filter(x => x.elided).map(() => w.w)); if (linked.length) notes.push("Máy đã chấp nhận chỗ bạn nối/nuốt âm tự nhiên như người bản xứ: " + [...new Set(linked)].slice(0, 4).join(", ") + ".");
-  return { words: ru.words, cover: ru.cover, fit: ru.fit, a16: ru.a16, pron, rhythm, speed, total, notes };
+  return { words: ru.words, cover: ru.cover, fit: ru.fit, a16: ru.a16, flu: ru.flu, tone, pron, rhythm, speed, total, notes };
 }
 
 /* ----- Giao diện chung cho một câu ----- */
 function shadowCard({ text, n, i, go, playModel, modelInfo, extra, onScore, best }) {
-  const S = UI.shw, R = S.res && S.res.key === S.key + ":" + i ? S.res : null;
+  const S = UI.shw, st3 = S.step ||= 1, R = S.res && S.res.key === S.key + ":" + i ? S.res : null;
   const info = h("span", { class: "small muted" });
   const userPlay = () => { if (SHW.userUrl) { micQuiet(); const a = new Audio(SHW.userUrl); AL_PLAY.a = a; a.play().catch(() => {}); } };
   const after = h("span", { class: "row", style: "gap:6px" }), key = S.key + ":" + i, here = () => UI.shw === S && S.key + ":" + S.i === key && document.body.contains(auto);
-  const judge = async (blob, say) => { say?.("Đang chấm…"); if (SHW.userUrl) URL.revokeObjectURL(SHW.userUrl); SHW.userUrl = URL.createObjectURL(blob); const r = await onScore(blob); if (S.key + ":" + S.i !== key) return; S.res = { key, ...r }; render(); };
-  const LBL = "▶● Nghe rồi nói", idle = t => { auto.classList.remove("on"); auto.disabled = false; auto.textContent = t || LBL; };
+  const judge = async (blob, say) => { say?.("Đang chấm…"); if (SHW.userUrl) URL.revokeObjectURL(SHW.userUrl); SHW.userUrl = URL.createObjectURL(blob); const r = await onScore(blob, st3 === 2); if (r.total >= SHW_PASS) { const D = (P.shadow ||= {})[S.key] ||= { best: {} }, z = D.st ||= {}; z[i] = (z[i] || 0) | 1 << (st3 - 1); saveProfile(); } if (S.key + ":" + S.i !== key) return; S.res = { key, ...r }; render(); };
+  const LBL = st3 === 2 ? "▶● Nói đuổi cùng mẫu" : "▶● Nghe rồi nói", idle = t => { auto.classList.remove("on"); auto.disabled = false; auto.textContent = t || LBL; };
   const grade = async blob => { after.replaceChildren(); auto.disabled = true; auto.classList.remove("on"); auto.textContent = "Đang chấm…"; micKeep(true); try { await judge(blob, t => info.textContent = t); micFlush(); if (here()) { idle(); info.textContent = ""; } } catch (e) { console.warn(e); idle("● Nói lại"); info.textContent = micErr(e); after.replaceChildren(h("button", { class: "btn btn-quiet small", type: "button", onclick: userPlay }, "▶ Nghe lại đoạn vừa thu")); } };
   /* Chờ câu mẫu phát xong (hoặc bị dừng). Trả về false nếu bạn bấm bỏ qua để nói luôn */
   const waitEnd = a => new Promise(r => { if (!a || a.ended) return r(); for (const ev of ["ended", "pause", "error"]) a.addEventListener(ev, () => r(), { once: true }); SHW.skip = r; });
@@ -15359,10 +15481,10 @@ function shadowCard({ text, n, i, go, playModel, modelInfo, extra, onScore, best
     if (MIC.rec) return MIC.rec.stop(); if (SHW.skip) return SHW.skip();
     after.replaceChildren();
     try {
-      if (auto.textContent !== "● Nói lại") { info.textContent = "Nghe mẫu…"; auto.textContent = "Bỏ qua, nói luôn"; const a = await playModel(1); await waitEnd(a); SHW.skip = null; if (!here()) return; await new Promise(r => setTimeout(r, 150)); }
+      if (st3 !== 2 && auto.textContent !== "● Nói lại") { info.textContent = "Nghe mẫu…"; auto.textContent = "Bỏ qua, nói luôn"; const a = await playModel(1); await waitEnd(a); SHW.skip = null; if (!here()) return; await new Promise(r => setTimeout(r, 150)); }
       auto.disabled = true; auto.textContent = "Đang mở micro…";
-      const dur = modelInfo?.dur || 5, r = await micTake({ hold: true, auto: !!S.autoStop, quietSec: 2.2, idleSec: 10, expect: dur, maxSec: Math.min(90, Math.max(recMax(text), dur * 3 + 8)),
-        onState: (st, x) => { if (st !== "rec") return; if (auto.disabled) { auto.disabled = false; auto.classList.add("on"); }
+      const dur = modelInfo?.dur || 5, r = await micTake({ hold: true, along: st3 === 2, auto: !!S.autoStop, quietSec: 2.2, idleSec: 10, expect: dur, maxSec: Math.min(90, Math.max(recMax(text), dur * 3 + 8)),
+        onState: (st, x) => { if (st !== "rec") return; if (auto.disabled) { auto.disabled = false; auto.classList.add("on"); if (st3 === 2) setTimeout(() => MIC.rec && playModel(1), 250); }
           auto.textContent = `■ Tôi nói xong (${mmss(Math.floor(x.el))})`; lvl.style.width = Math.round(x.level * 100) + "%"; meter.hidden = false;
           info.textContent = x.left <= 5 ? `Còn ${Math.ceil(Math.max(0, x.left))} giây` : !x.spoke ? "🎤 Tới lượt bạn, nói đi!" : x.quietLeft != null ? `Im lặng… tự dừng sau ${Math.ceil(x.quietLeft)} giây, nói tiếp thì máy thu tiếp` : S.autoStop ? "Đang ghi…" : "Đang ghi… nói xong thì bấm nút"; } });
       meter.hidden = true; if (!here()) return;
@@ -15374,20 +15496,25 @@ function shadowCard({ text, n, i, go, playModel, modelInfo, extra, onScore, best
     } catch (e) { SHW.skip = null; meter.hidden = true; idle(); info.textContent = micErr(e); }
   } }, LBL);
   const lvl = h("i"), meter = h("div", { class: "sp-lvl", hidden: true }, lvl);
-  const textNode = h("p", { class: "prompt shw-text" + (S.hide && !R ? " hid" : ""), style: "font-size:1.2rem;margin:0" }, text);
+  const textNode = h("p", { class: "prompt shw-text" + (st3 === 3 && !R ? " hid" : ""), style: "font-size:1.2rem;margin:0" }, text);
   return h("section", { class: "card stack", style: "gap:10px", "data-lsseg": "1" },
-    h("div", { class: "row", style: "justify-content:space-between" }, h("b", null, `Câu ${i + 1}/${n}`), h("div", { class: "row", style: "gap:6px" }, best != null ? scoreChip(best, "Tốt nhất ") : null, h("label", { class: "small row", style: "gap:4px" }, h("input", { type: "checkbox", checked: S.hide || null, onchange: e => { S.hide = e.target.checked; render(); } }), "Ẩn chữ (khó hơn)"))),
+    h("div", { class: "row", style: "justify-content:space-between" }, h("b", null, `Câu ${i + 1}/${n}`), h("div", { class: "row", style: "gap:6px" }, best != null ? scoreChip(best, "Tốt nhất ") : null)),
+    h("div", { class: "row", style: "gap:6px" }, SHW_STEPS.map(([t, d], k) => { const ok = ((P.shadow || {})[S.key]?.st?.[i] || 0) >> k & 1; return h("button", { type: "button", class: "opt", title: d, "aria-pressed": String(st3 === k + 1), onclick: () => { S.step = k + 1; S.res = null; micQuiet(); render(); } }, (ok ? "✓ " : k + 1 + ". ") + t); })),
+    h("span", { class: "small muted" }, SHW_STEPS[st3 - 1][1]),
     textNode,
     h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => playModel(1) }, "▶ Nghe mẫu"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => playModel(0.75) }, "🐢 0.75×"), extra || null),
     spModelCard(["ph"]),
     spReady(["ph"]) ? h("div", { class: "stack", style: "gap:6px" }, h("div", { class: "row" }, auto, meter, info, after), h("label", { class: "small row", style: "gap:4px" }, h("input", { type: "checkbox", checked: S.autoStop || null, onchange: e => { S.autoStop = e.target.checked; try { localStorage.setItem("shw-auto", S.autoStop ? "1" : ""); } catch {} } }), "Tự dừng khi tôi ngừng nói (tắt: chỉ dừng khi tôi bấm)"), h("details", null, h("summary", { class: "small" }, "Tự bấm ghi âm (không tự phát mẫu)"), recBox(judge, { max: recMax(text), hint: "Nói lại cả câu, xong bấm Xong." }))) : null,
     R ? h("div", { class: "stack", style: "gap:8px" },
-      h("div", { class: "row", style: "gap:12px;align-items:center" }, h("span", { class: "band-big" }, R.total), h("div", { class: "stack", style: "gap:4px" }, h("div", { class: "row", style: "gap:6px" }, scoreChip(R.pron, "Phát âm "), R.rhythm != null ? scoreChip(R.rhythm, "Nhịp ") : null, R.speed ? h("span", { class: "chip " + scCls(R.speed.score) }, `Tốc độ ${R.speed.ratio}× mẫu`) : null), h("span", { class: "small muted" }, "Tổng = 70% phát âm + 20% nhịp + 10% tốc độ; thiếu từ hoặc sai câu thì bị trừ"))),
+      h("div", { class: "row", style: "gap:12px;align-items:center" }, h("span", { class: "band-big" }, R.total), h("div", { class: "stack", style: "gap:4px" }, h("div", { class: "row", style: "gap:6px" }, scoreChip(R.pron, "Phát âm "), R.flu != null ? scoreChip(R.flu, "Trôi chảy ") : null, R.rhythm != null ? scoreChip(R.rhythm, "Nhịp ") : null, R.tone != null ? scoreChip(R.tone, "Ngữ điệu ") : null, R.speed ? h("span", { class: "chip " + scCls(R.speed.score) }, `Tốc độ ${R.speed.ratio}× mẫu`) : null), h("span", { class: "small muted" }, "Tổng = 65% phát âm + 15% nhịp + 10% ngữ điệu + 10% tốc độ; thiếu từ hoặc sai câu thì bị trừ"))),
       h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: userPlay }, "▶ Giọng bạn"), h("button", { class: "btn btn-quiet", type: "button", onclick: async () => { const a = await playModel(1); if (a) a.addEventListener("ended", () => setTimeout(userPlay, 250), { once: true }); } }, "▶ Mẫu rồi tới bạn")),
       resultView({ words: R.words, score: R.pron, fit: R.fit, a16: R.a16 }, { label: "Từng từ" }),
+      R.total >= SHW_PASS && st3 < 3 ? h("div", { class: "note good row", style: "gap:10px" }, h("span", null, `Đạt bước ${st3}. Lên bước ${st3 + 1}: ${SHW_STEPS[st3][0].toLowerCase()}.`), h("button", { class: "btn small", type: "button", onclick: () => { S.step = st3 + 1; S.res = null; render(); } }, "Lên bước tiếp ›")) : null,
       R.notes.length ? h("ul", { class: "gex" }, R.notes.map(t => h("li", null, t))) : null) : null,
     h("div", { class: "row" }, h("button", { class: "btn btn-quiet", type: "button", disabled: i === 0 || null, onclick: () => go(-1) }, "‹ Câu trước"), h("button", { class: "btn" + (R ? " btn-primary" : " btn-quiet"), type: "button", disabled: i >= n - 1 || null, onclick: () => go(1) }, "Câu tiếp ›")));
 }
+/* Ba bước cho một câu: nghe hiểu rồi nói → nói đuổi sát giọng mẫu → bỏ chữ, chỉ còn tai */
+const SHW_PASS = 75, SHW_STEPS = [["Nghe rồi nói", "Nhìn chữ, nghe hết câu rồi nói lại. Tập đúng âm trước."], ["Nói đuổi", "Đeo tai nghe. Máy phát mẫu và thu cùng lúc, bạn nói đuổi sát theo sau khoảng nửa giây để bắt nhịp và ngữ điệu."], ["Ẩn chữ", "Không nhìn chữ, chỉ nghe rồi nói lại. Làm được là tai đã nghe ra từng từ."]];
 function shadowSave(key, i, total) {
   const st = (P.shadow ||= {})[key] ||= { best: {} }; st.best[i] = Math.max(st.best[i] ?? 0, total); st.last = today(); P.shDay = { [today()]: (P.shDay?.[today()] || 0) + 1 };
   award("speaking", 3); addAct("speaking", 1); const all = Object.values(P.shadow).flatMap(x => Object.values(x.best)); (P.shStat ||= {}).n = all.length; P.shStat.avg = Math.round(all.reduce((a, b) => a + b, 0) / Math.max(1, all.length)); saveProfile();
@@ -15415,7 +15542,7 @@ function shadowBank(S) {
       done ? h("span", { class: "small muted" }, `Đã nói ${done}/${n} câu · trung bình ${avg}`) : null),
     lsSegNote(s, src, st),
     seg ? shadowCard({ text: sents[i].x, n, i, go, playModel, modelInfo: { dur: seg[1] - seg[0] }, best: best[i],
-      onScore: async blob => { const z = await lsSegFine(s, src, st, i), d = await alDecode(src.url), a = d.a16.subarray(Math.floor(z[0] * 16000), Math.ceil(z[1] * 16000)); const r = await shadowScore(sents[i].x, blob, a); shadowSave(S.key, i, r.total); return r; } })
+      onScore: async (blob, along) => { const z = await lsSegFine(s, src, st, i), d = await alDecode(src.url), a = d.a16.subarray(Math.floor(z[0] * 16000), Math.ceil(z[1] * 16000)); const r = await shadowScore(sents[i].x, blob, a, null, along); shadowSave(S.key, i, r.total); return r; } })
       : h("p", { class: "small muted" }, "Đang chuẩn bị âm thanh và mốc câu…"),
     h("details", null, h("summary", { class: "small" }, "Chọn câu"), h("div", { class: "row", style: "gap:4px;margin-top:6px" }, sents.map((x, k) => h("button", { type: "button", class: "opt small", "aria-pressed": String(k === i), title: x.x, onclick: () => { S.i = k; S.res = null; alStop(); render(); } }, String(k + 1) + (best[k] != null ? " · " + best[k] : ""))))));
 }
@@ -15437,7 +15564,7 @@ async function ytOpen(id) {
 /* Phát đúng đoạn [s, e]. Trình phát YouTube chỉ báo vị trí khoảng 4 lần mỗi giây, và ngay sau khi tua vẫn báo vị trí CŨ:
    phải chờ tua xong rồi mới canh điểm dừng (trước đây nghe lại một câu là dừng ngay), và tự đếm thời gian giữa hai lần báo. */
 function ytPlaySeg(s, e, rate = 1) {
-  const p = SHW.player; if (!p || MIC.rec) return null; clearInterval(SHW.tm); SHW.fake?.done("pause");
+  const p = SHW.player; if (!p || MIC.rec && !MIC.rec.along) return null; clearInterval(SHW.tm); SHW.fake?.done("pause");
   s = Math.max(0, s); let from = 0; try { from = p.getCurrentTime(); } catch {}
   try { p.setPlaybackRate(rate); } catch {} p.seekTo(s, true); p.playVideo();
   const fake = SHW.fake = new EventTarget(); fake.ended = false; fake.paused = false; fake.currentTime = 0;
@@ -16754,8 +16881,8 @@ function mmGroupCard(list) {
 const e4 = () => { const e = P.e4 ||= {}; e.ls ||= []; e.nd ||= []; e.ph ||= {}; return e; };
 function e4Listen(sent, missed, key, pct) {
   const E = e4(), i = E.ls.findIndex(x => x.k === key);
-  if (pct >= 100) { if (i >= 0) { E.ls.splice(i, 1); saveProfile(); } return; }
-  const it = { k: key, x: sent, miss: missed.slice(0, 12), at: Date.now() };
+  if (pct >= 100) { if (i >= 0) { const z = E.ls[i]; /* đúng 3 lần, cách ngày, mới tính là đã nghe ra */ if ((z.b || 0) >= 2) E.ls.splice(i, 1); else if (!z.due || z.due <= today()) coStep(z, true); saveProfile(); } return; }
+  const it = { k: key, x: sent, miss: missed.slice(0, 12), at: Date.now(), b: 0, due: addDays(today(), 1) };
   if (i >= 0) E.ls[i] = { ...it, n: (E.ls[i].n || 1) + 1 }; else E.ls.push({ ...it, n: 1 });
   if (E.ls.length > 150) E.ls.splice(0, E.ls.length - 150);
 }
@@ -16809,7 +16936,7 @@ function e4Card() {
     E.ls.length ? h("section", { class: "card stack", style: "gap:10px" }, h("h2", { style: "margin:0" }, `Câu nghe chép còn sót (${E.ls.length})`),
       topMiss.length ? h("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, h("span", { class: "small muted" }, "Từ hay sót:"), topMiss.map(([w, n]) => h("span", { class: "chip warn" }, w + (n > 1 ? " ×" + n : "")))) : null,
       h("div", { class: "stack", style: "gap:0" }, E.ls.slice().reverse().slice(0, 12).map(x => h("div", { class: "errline" }, h("span", null, x.x), h("span", { class: "small bad-t" }, "Sót: " + x.miss.join(", ")), h("button", { class: "btn btn-quiet small", type: "button", style: "align-self:flex-start", onclick: () => e4Redo(x) }, "Nghe chép lại ›")))),
-      h("p", { class: "small muted", style: "margin:0" }, "Chép lại đúng hết thì câu tự rời danh sách.")) : null,
+      h("p", { class: "small muted", style: "margin:0" }, "Chép lại đúng ở 3 lần cách ngày thì câu tự rời danh sách. Câu đến hạn nằm trong Ôn thông minh.")) : null,
     E.nd.length ? h("section", { class: "card stack", style: "gap:8px" }, h("h2", { style: "margin:0" }, `Số và đánh vần nghe sai (${E.nd.length})`),
       h("div", { class: "stack", style: "gap:0" }, E.nd.slice().reverse().slice(0, 10).map(x => h("div", { class: "errline" }, h("span", { class: "small muted" }, ND_CAT[x.c]?.[0] || x.c), h("span", { class: "bad-t" }, x.typed || "(bỏ trống)"), h("span", { class: "good-t" }, x.a))))) : null);
 }
@@ -18287,6 +18414,177 @@ function twCard(list) {
 .tw-bars{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}.tw-col{display:grid;justify-items:center;gap:6px;min-width:80px}.tw-shaft{width:46px;height:160px;border:2px solid var(--ink,#111);display:flex;align-items:flex-end;background:repeating-linear-gradient(0deg,transparent 0 15px,rgba(0,0,0,.06) 15px 16px)}.tw-shaft i{display:block;width:100%}.tw-name{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`));
 })();
 
+/* ===== Học thông minh =====
+   1. Ôn thông minh (#coach): trộn ngữ pháp, nghe, phân biệt âm và phát âm đã học, hỏi lại đúng lúc sắp quên (1, 3, 7, 16, 35 ngày).
+   2. Luyện tai nhiều giọng: cùng một cặp âm nhưng mỗi lần một giọng khác (Anh/Mỹ, nam/nữ), báo đúng sai ngay.
+   3. Nói 3 vòng: nói lại cùng một ý ba lần, mỗi vòng ngắn thời gian hơn. */
+const CO_BOX = [1, 3, 7, 16, 35];
+const co = () => { const c = P.co ||= {}; c.g ||= {}; c.e ||= {}; c.log ||= {}; return c; };
+const coStep = (s, ok) => { s.b = ok ? Math.min(CO_BOX.length - 1, (s.b ?? 0) + 1) : 0; s.due = addDays(today(), ok ? CO_BOX[s.b] : 1); return s; };
+const coShuf = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+
+/* ----- Nhiều giọng cho một từ ----- */
+/* Các cặp chỉ khác nhau rõ ở giọng Mỹ thì chỉ dùng giọng Mỹ */
+const EAR_US = new Set(["ah-aa", "vowel-r", "schwa-er", "ow-oy", "t-d"]), EAR = { ix: {}, sh: {} };
+const earName = v => v === "sp" ? "Mỹ · mẫu" : (ACCS.find(x => x[0] === v) || [])[1] || "";
+const earIx = v => EAR.ix[v] ||= fetch("voice/" + v + "/index.json").then(r => { if (!r.ok) throw new Error("http " + r.status); return r.json(); }).catch(e => { delete EAR.ix[v]; throw e; });
+const earSh = k => EAR.sh[k] ||= fetch("voice/" + k + ".mp3").then(r => { if (!r.ok) throw new Error("http " + r.status); return r.arrayBuffer(); }).catch(e => { delete EAR.sh[k]; throw e; });
+/* Chọn ngẫu nhiên một giọng có đủ mọi từ trong nhóm, tránh lặp lại giọng vừa dùng */
+async function earPick(l, words, last) {
+  const V = EAR_US.has(l?.id) ? ["us", "usf"] : ["us", "usf", "uk", "ukf"], ok = ["sp"];
+  if (words.every(w => !/\s/.test(w))) for (const v of V) { try { const ix = await earIx(v); if (words.every(w => ix[vpKey(w)])) ok.push(v); } catch {} }
+  const pool = ok.filter(v => v !== last); return (pool.length ? pool : ok)[Math.floor(Math.random() * (pool.length || ok.length))];
+}
+async function earPlay(w, v, rate = 1) {
+  if (v && v !== "sp") try { const e = (await earIx(v))[vpKey(w)]; if (e) { const ab = await earSh(v + "/" + String(e[0]).padStart(2, "0")); await gemPlayBlob(new Blob([new Uint8Array(ab, e[1], e[2])], { type: "audio/mpeg" }), rate); return; } } catch {}
+  return spSay(w, rate);
+}
+/* Sau khi chọn: nghe lại cả hai từ cạnh nhau, cùng một giọng, để tai bắt được chỗ khác */
+const earIpa = w => { const ph = SP.lexData && spWordPh(SP.lexData, w); return ph ? "/" + arpaIpa(ph) + "/" : ""; };
+function earContrast(pair, v, l) {
+  return h("div", { class: "stack", style: "gap:6px" }, h("div", { class: "row", style: "gap:8px" }, h("span", { class: "small muted" }, `So hai từ (giọng ${earName(v)}):`), pair.map(w => h("button", { class: "btn small", type: "button", onclick: () => earPlay(w, v) }, `🔊 ${w} ${earIpa(w)}`))),
+    l?.img ? h("span", { class: "small" }, h("b", null, "Để nhớ: "), l.img) : null);
+}
+
+/* ----- Những gì đến hạn ôn ----- */
+const coGram = t => LESSONS.filter(l => P.lessons[l.id]?.done && l.ex?.length).map(l => ({ l, s: co().g[l.id] || { b: 0, due: addDays(P.lessons[l.id].date || t, 1) } })).filter(x => x.s.due <= t).sort((a, b) => a.s.due < b.s.due ? -1 : 1);
+const coList = t => e4().ls.filter(x => /^t\d+s\d+:\d+$/.test(x.k) && (x.miss || []).some(w => /[a-z0-9]/i.test(w)) && (x.due || addDays(new Date(x.at || 0).toLocaleDateString("en-CA"), 1)) <= t).sort((a, b) => (b.n || 1) - (a.n || 1));
+/* Cặp âm: âm bạn đang đọc sai nhiều, cộng các bài phát âm đã đạt đến hạn ôn */
+function coSound(t) {
+  const out = new Map(), add = (l, p) => { if (l && !out.has(l.id)) { const s = co().e[l.id]; if (!s || s.due <= t) out.set(l.id, { l, p }); } };
+  for (const w of e4WeakPhones().slice(0, 6)) add(PR_LESSONS.find(l => (l.ph || []).includes(phBase(w.p))), w);
+  for (const l of PR_LESSONS) if (prDone(l) && (co().e[l.id] || (P.pr[l.id].done < t))) add(l);
+  return [...out.values()];
+}
+function coDue(t = today()) { const g = Math.min(5, coGram(t).length), l = Math.min(3, coList(t).length), s = coSound(t).slice(0, 3), e = s.filter(x => x.l.pairs.length).length * 2, m = s.length; return { g, l, e, m, n: g + l + e + m }; }
+function coBuild() {
+  const t = today(), items = [];
+  for (const { l } of coGram(t).slice(0, 5)) { const s = co().g[l.id] ||= { b: 0 }, i = s.i == null ? Math.floor(Math.random() * l.ex.length) : (s.i + 1) % l.ex.length; items.push({ k: "g", l, i, st: { ans: {}, checked: false } }); }
+  for (const x of coList(t).slice(0, 3)) items.push({ k: "l", x });
+  for (const { l, p } of coSound(t).slice(0, 3)) {
+    for (const pr of coShuf(l.pairs).slice(0, 2)) items.push({ k: "e", l, pair: pr, w: pr[Math.random() < 0.5 ? 0 : 1] });
+    const mine = (p?.w || []).filter(w => /^[a-z']+$/.test(w)), src = mine.length ? mine : l.words; items.push({ k: "m", l, p, w: src[Math.floor(Math.random() * src.length)] });
+  }
+  /* Trộn: hai câu liền nhau không cùng loại (nếu được) */
+  return gateSpread(coShuf(items), x => x.k);
+}
+
+/* ----- Màn ôn ----- */
+const CO_SK = { g: ["Ngữ pháp", "✍️"], l: ["Nghe", "🎧"], e: ["Phân biệt âm", "👂"], m: ["Phát âm", "🎤"] };
+function pageCoach() {
+  const C = UI.co, back = h("a", { class: "btn btn-quiet", href: "#today", style: "align-self:flex-start" }, "‹ Hôm nay");
+  if (!SP.lexData) spLex().then(() => document.querySelector(".co-page") && render(), () => {});
+  if (!C) {
+    const d = coDue(), done = co().log[today()] || 0;
+    return h("div", { class: "stack co-page", style: "gap:16px" }, back, h("div", { class: "stack page-banner", style: "gap:6px" }, h("span", { class: "eyebrow" }, "Ôn thông minh"), h("h1", null, d.n ? `${d.n} câu đến hạn hôm nay` : done ? "Hôm nay ôn xong rồi" : "Chưa có gì cần ôn"),
+      h("p", { class: "muted", style: "margin:0;max-width:66ch" }, "Trộn các phần bạn đã học: ngữ pháp, câu nghe từng sót, âm hay nhầm. Câu nào nhớ thì lâu mới gặp lại (1, 3, 7, 16, 35 ngày), câu nào quên thì mai gặp lại.")),
+      d.n ? h("section", { class: "card stack", style: "gap:12px" }, h("div", { class: "row", style: "gap:8px" }, [["g", d.g], ["l", d.l], ["e", d.e], ["m", d.m]].filter(x => x[1]).map(([k, n]) => h("span", { class: "chip" }, `${CO_SK[k][1]} ${CO_SK[k][0]} ${n}`))), h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => { UI.co = { q: coBuild(), i: 0, ok: 0, first: {}, total: 0 }; UI.co.total = UI.co.q.length; render(); window.scrollTo(0, 0); } }, "Bắt đầu ôn"), h("span", { class: "small muted" }, `khoảng ${Math.max(2, Math.round(d.n * 0.45))} phút`)))
+        : h("p", { class: "empty" }, done ? "Quay lại vào ngày mai nhé." : "Qua vài bài ngữ pháp, nghe chép vài câu hoặc học bài phát âm, web sẽ tự xếp lịch ôn ở đây từ ngày hôm sau."),
+      coWhy());
+  }
+  const it = C.q[C.i];
+  if (!it) return coEnd(C, back);
+  const next = ok => { C.i++; if (!ok && !it.again) C.q.push(coAgain(it)); render(); window.scrollTo(0, 0); };
+  /* Ghi kết quả lần đầu gặp; lần hỏi lại trong buổi không đổi lịch */
+  const mark = ok => { if (it.done) return; it.done = true; it.ok = ok; if (!it.again) { if (ok) C.ok++; coSave(it, ok, C); } saveProfile(); };
+  const body = { g: coG, l: coL, e: coE, m: coM }[it.k](it, mark, next);
+  return h("div", { class: "stack co-page", style: "gap:14px" }, h("div", { class: "row", style: "justify-content:space-between" }, h("button", { class: "btn btn-quiet", type: "button", onclick: () => { alStop(); C.q.length = C.i; render(); } }, "× Dừng ở đây"), h("span", { class: "small muted" }, `Câu ${C.i + 1}/${C.q.length}`)),
+    h("div", { class: "meter" }, h("i", { style: `width:${C.i / C.q.length * 100}%` })), h("section", { class: "card stack", style: "gap:12px" }, h("div", { class: "row", style: "justify-content:space-between" }, h("span", { class: "eyebrow" }, `${CO_SK[it.k][1]} ${CO_SK[it.k][0]}`), it.again ? h("span", { class: "chip warn" }, "Hỏi lại câu vừa sai") : null), body));
+}
+const coAgain = it => it.k === "g" ? { ...it, st: { ans: {}, checked: false }, again: true, done: false } : it.k === "e" ? { ...it, w: it.pair[Math.random() < 0.5 ? 0 : 1], v: null, played: false, picked: null, again: true, done: false } : { ...it, typed: null, res: null, again: true, done: false, played: false };
+function coSave(it, ok, C) {
+  const c = co(); XP_CAP.review ??= 40; award("review", ok ? 3 : 1);
+  if (it.k === "g") { const s = c.g[it.l.id] ||= { b: 0 }; s.i = it.i; coStep(s, ok); addAct("review", 0.5); }
+  else if (it.k === "l") { const x = e4().ls.find(z => z.k === it.x.k); if (x) { if (ok && (x.b || 0) >= 2) e4().ls.splice(e4().ls.indexOf(x), 1); else coStep(x, ok); } addAct("listening", 0.5); }
+  else { /* một cặp âm gồm vài câu: có câu sai thì mai ôn lại */ const f = C.first[it.l.id] ||= { ok: true, b: c.e[it.l.id]?.b }; f.ok &&= ok; c.e[it.l.id] = coStep({ b: f.b }, f.ok); addAct(it.k === "m" ? "speaking" : "listening", 0.3); }
+}
+const coNextBtn = (ok, next) => h("div", { class: "row" }, h("button", { class: "btn btn-primary co-next", type: "button", onclick: () => next(ok) }, "Tiếp ›"));
+/* Ngữ pháp: một câu của một bài đã học, có giải thích và đường về bài */
+function coG(it, mark, next) {
+  const e = it.l.ex[it.i], node = exNode(it.l, e, it.i, it.st), chk = () => { if (it.st.ans[it.i] == null || it.st.ans[it.i] === "") return; it.st.checked = true; mark(exRight(e, it.st.ans[it.i])); render(); };
+  node.addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.tagName === "INPUT") { ev.preventDefault(); chk(); } });
+  return h("div", { class: "stack", style: "gap:10px" }, node, it.st.checked ? [h("p", { class: "small", style: "margin:0" }, "Thuộc bài: ", h("a", { href: "#lesson-" + it.l.id }, it.l.title), " (xem lại lý thuyết)"), coNextBtn(it.ok, next)] : h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: chk }, "Kiểm tra")));
+}
+/* Nghe: phát lại câu từng sót, chỉ điền những từ đã sót */
+async function coLPlay(it, rate = 1) { const [id, i] = it.x.k.split(":"), m = (await lsMeta())[id]?.segs?.[+i]; if (!m) throw new Error("thiếu âm thanh"); const d = await alDecode("voice/ls/" + id + ".mp3"); return alPlay(d.buf, Math.max(0, m[1] - 0.1), m[2] + 0.2, rate); }
+function coL(it, mark, next) {
+  const nz = w => spSpellKeep(String(w)).toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]+/g, "").trim(), miss = new Set(it.x.miss.map(nz)), toks = it.x.x.split(/\s+/); it.typed ||= {};
+  if (!it.played) { it.played = true; setTimeout(() => coLPlay(it).catch(() => {}), 150); }
+  const hole = toks.map((w, i) => miss.has(nz(w)) && nz(w) ? i : -1).filter(i => i >= 0), chk = () => { it.res = hole.map(i => nz(it.typed[i] || "") === nz(toks[i])); mark(it.res.every(Boolean)); render(); };
+  const line = h("p", { class: "co-line" }, toks.flatMap((w, i) => { const q = hole.indexOf(i); return [q < 0 ? w : it.res ? h("b", { class: it.res[q] ? "good-t" : "bad-t" }, w) : h("input", { type: "text", class: "co-in", autocomplete: "off", spellcheck: "false", "aria-label": "Từ còn thiếu", style: `width:${Math.max(4, w.length + 1)}ch`, value: it.typed[i] || "", oninput: e => { it.typed[i] = e.target.value; }, onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); chk(); } } }), " "]; }));
+  return h("div", { class: "stack", style: "gap:10px" }, h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => coLPlay(it).catch(() => toast("Chưa phát được câu này")) }, "▶ Nghe lại"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => coLPlay(it, 0.75).catch(() => {}) }, "🐢 0.75×"), h("span", { class: "small muted" }, "Điền những từ lần trước bạn nghe sót")), line,
+    it.res ? [it.ok ? h("p", { class: "note good small", style: "margin:0" }, "Đúng hết. Lần này tai đã bắt được.") : h("p", { class: "note warn small", style: "margin:0" }, "Nghe chậm 0.75×, để ý từ này bị đọc nhẹ, nối với từ trước hay mất âm cuối. Rồi nhại theo 2–3 lần."), coNextBtn(it.ok, next)] : h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: chk }, "Kiểm tra")));
+}
+/* Tai: nghe một từ bằng giọng ngẫu nhiên, chọn trong cặp */
+function coE(it, mark, next) {
+  const play = async () => { it.v ||= await earPick(it.l, it.pair, UI.earLast); UI.earLast = it.v; earPlay(it.w, it.v); }; if (!it.played) { it.played = true; setTimeout(play, 150); }
+  return h("div", { class: "stack", style: "gap:10px" }, h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: play }, "🔊 Nghe lại"), h("span", { class: "small muted" }, "Bạn nghe thấy từ nào?")),
+    h("div", { class: "opts" }, it.pair.map(x => h("button", { type: "button", class: "opt" + (it.picked ? (x === it.w ? " right" : x === it.picked ? " wrong" : "") : ""), disabled: it.picked || null, onclick: () => { it.picked = x; mark(x === it.w); render(); } }, x))),
+    it.picked ? [h("span", { class: "small" }, it.ok ? "Đúng." : `Chưa đúng, từ vừa đọc là “${it.w}”.`), earContrast(it.pair, it.v, it.l), coNextBtn(it.ok, next)] : null);
+}
+/* Miệng: đọc một từ có âm hay sai */
+function coM(it, mark, next) {
+  const need = ["phx"], judge = async (blob, say) => { const r = await spCheckText(blob, it.w, say, "phx", it.l); it.res = r; pronStat(r.words); mark((r.words[0]?.score ?? r.score ?? 0) >= PR_PASS.word); render(); };
+  return h("div", { class: "stack", style: "gap:10px" }, h("div", { class: "row", style: "gap:12px;align-items:center" }, h("span", { class: "sp-big" }, it.w), h("span", { class: "sp-ipa-big" }, it.l.ipa?.[it.w] || earIpa(it.w)), sayBtn(it.w, "🔊 Mẫu", "btn")), h("p", { class: "small", style: "margin:0" }, h("b", null, it.l.t + ". "), it.l.trap),
+    spModelCard(need), spReady(need) && !it.res ? recBox(judge, { max: recMax(it.w), hint: "Đọc to, rõ một lần rồi bấm Xong." }) : null, it.res ? [resultView(it.res, { label: it.ok ? "Đạt" : `Cần ${PR_PASS.word} điểm` }), coNextBtn(it.ok, next)] : h("div", { class: "row" }, h("button", { class: "btn btn-quiet small", type: "button", onclick: () => { it.again = true; next(true); } }, "Bỏ qua câu nói này")));
+}
+function coEnd(C, back) {
+  if (!C.saved) { C.saved = true; const n = C.q.filter(x => x.done && !x.again).length; if (n) { const L = co().log; L[today()] = (L[today()] || 0) + n; for (const k of Object.keys(L)) if (k < addDays(today(), -60)) delete L[k]; } saveProfile(); }
+  const seen = C.q.filter(x => x.done && !x.again), by = {}; for (const x of seen) { const b = by[x.k] ||= [0, 0]; b[1]++; if (x.ok) b[0]++; } const wrong = seen.filter(x => !x.ok);
+  return h("div", { class: "stack co-page", style: "gap:16px" }, back, h("section", { class: "card stack", style: "gap:12px" }, h("span", { class: "eyebrow" }, "Xong buổi ôn"), h("div", { class: "row", style: "gap:14px;align-items:baseline" }, h("span", { class: "band-big" }, `${C.ok}/${seen.length}`), h("span", { class: "muted" }, "nhớ ngay lần đầu")),
+    h("div", { class: "row", style: "gap:8px" }, Object.entries(by).map(([k, [a, n]]) => h("span", { class: "chip " + (a === n ? "good" : a / n >= 0.5 ? "warn" : "bad") }, `${CO_SK[k][1]} ${CO_SK[k][0]} ${a}/${n}`))),
+    wrong.length ? h("div", { class: "stack", style: "gap:4px" }, h("b", null, "Mai gặp lại:"), h("ul", { class: "gex" }, wrong.map(x => h("li", null, x.k === "g" ? h("a", { href: "#lesson-" + x.l.id }, x.l.title) : x.k === "l" ? x.x.x : h("a", { href: "#pr-" + x.l.id }, `${x.l.t}${x.w ? " (" + x.w + ")" : ""}`))))) : seen.length ? h("p", { class: "note good", style: "margin:0" }, "Nhớ hết. Những câu này sẽ quay lại sau vài ngày nữa.") : null,
+    h("div", { class: "row" }, h("a", { class: "btn btn-primary", href: "#today", onclick: () => { UI.co = null; } }, "Về Hôm nay"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { UI.co = null; render(); } }, "Xem còn gì cần ôn"))));
+}
+const coWhy = () => h("details", { class: "card" }, h("summary", null, h("b", null, "Vì sao học kiểu này nhớ lâu hơn")), h("ul", { class: "gex", style: "margin-top:8px" },
+  h("li", null, "Ôn cách quãng: gặp lại đúng lúc sắp quên thì nhớ lâu hơn ôn dồn một lần (tổng hợp 48 thí nghiệm học ngoại ngữ, Kim và Webb 2022)."),
+  h("li", null, "Tự nhớ ra trước khi xem đáp án: phần nghe bắt bạn điền từ, phần nói bắt bạn đọc ra, không chỉ đọc lại."),
+  h("li", null, "Trộn các dạng: phải tự nhận ra câu này thuộc bài nào, giống lúc thi. Nghiên cứu cho thấy nên học kỹ từng bài trước, sau đó mới trộn."),
+  h("li", null, "Luyện tai bằng nhiều giọng: nghe một âm qua nhiều người nói giúp phân biệt âm, và cả phát âm cũng tốt lên (tổng hợp 79 và 31 nghiên cứu, Uchihara và cộng sự 2024–2025).")));
+
+/* ----- Nói 3 vòng ----- */
+const R3_T = { p1: [45, 35, 25], p2: [120, 90, 60] };
+function coR3Tab() {
+  const R = UI.r3 ||= { kind: "p1", q: null, an: [], open: false }, T = R3_T[R.kind], i = R.an.length, need = ["asr", "phx"];
+  const pick = () => { if (R.kind === "p1") R.q = { t: deckPick("r3p1", SP_BANK.p1.flatMap(t => t.qs.map(x => x[0])), String) }; else { const c = deckPick("r3p2", SP_BANK.p2, x => x.card); R.q = { t: c.card, pts: c.pts }; } R.an = []; R.saved = false; }; if (!R.q) pick();
+  const setK = k => { R.kind = k; pick(); render(); };
+  const judge = async (blob, say) => { const a = await spAnalyze(blob, say); R.an.push(a); award("speaking", 5); addAct("speaking", 1.5);
+    if (R.an.length === 3 && !R.saved) { R.saved = true; const H = P.r3 ||= []; H.push({ d: today(), q: R.q.t.slice(0, 90), k: R.kind, wpm: R.an.map(x => x.fl.wpm), long: R.an.map(x => x.fl.long), run: R.an.map(x => x.fl.run), pron: R.an.map(x => x.pron.score) }); if (H.length > 30) H.splice(0, H.length - 30); }
+    saveProfile(); render(); };
+  const row = (n, f, good) => { const v = R.an.map(f); return h("tr", null, h("th", { scope: "row" }, n), [0, 1, 2].map(k => { const up = k && v[k] != null && v[0] != null ? good * (v[k] - v[0]) : 0; return h("td", null, v[k] == null ? "–" : [String(v[k]), up ? h("span", { class: up > 0 ? "good-t" : "bad-t" }, up * good > 0 ? " ↑" : " ↓") : null]); })); };
+  const last = R.an[i - 1], tips = [];
+  if (last && i < 3) { if (last.fl.long) tips.push(`Vòng vừa rồi có ${last.fl.long} lần ngừng từ 1 giây trở lên. Vòng sau giữ đúng ý đó, chỉ nói liền hơn.`); if (last.fl.fillers > 1) tips.push(`Có ${last.fl.fillers} tiếng “ừm, à”. Bí thì ngừng im lặng một nhịp ngắn.`); if (last.fl.reps > 1) tips.push("Bạn lặp từ khi tìm ý. Dùng lại đúng câu đã nói ở vòng trước, không cần nghĩ câu mới."); if (last.pron.bad[0]) tips.push(`Đọc thử 2 lần từ “${last.pron.bad[0].w}” /${last.pron.bad[0].ipa}/ trước khi nói lại.`); tips.push(`Vòng ${i + 1} chỉ có ${T[i]} giây: nói cùng ý, bỏ chỗ thừa.`); }
+  const H = P.r3 || [];
+  return h("div", { class: "stack", style: "gap:14px" },
+    h("p", { class: "small muted", style: "margin:0;max-width:70ch" }, "Nói cùng một câu trả lời ba lần, mỗi vòng ngắn thời gian hơn. Vì ý đã có sẵn, đầu bạn rảnh để nói trôi chảy; các từ và mẫu câu được dùng lại nhiều lần nên bật ra nhanh hơn ở bài sau."),
+    h("div", { class: "row", style: "gap:6px" }, [["p1", "Câu Part 1 (45 → 35 → 25 giây)"], ["p2", "Thẻ Part 2 (2 phút → 90 → 60 giây)"]].map(([k, t]) => h("button", { type: "button", class: "opt", "aria-pressed": String(R.kind === k), onclick: () => setK(k) }, t))),
+    h("section", { class: "card stack", style: "gap:12px" }, h("div", { class: "row", style: "justify-content:space-between" }, h("span", { class: "eyebrow" }, i < 3 ? `Vòng ${i + 1}/3 · ${T[i]} giây` : "Xong 3 vòng"), h("button", { class: "btn btn-quiet small", type: "button", onclick: () => { pick(); render(); } }, "🎲 Câu khác")),
+      h("p", { class: "prompt", style: "margin:0;font-size:1.15rem" }, R.q.t), R.q.pts ? h("ul", { class: "gex" }, R.q.pts.map(p => h("li", null, p))) : null, h("div", { class: "row" }, sayBtn(R.q.t, "🔊 Nghe câu hỏi", "btn btn-quiet")),
+      tips.length ? h("div", { class: "note stack", style: "gap:4px" }, h("b", null, `Trước khi nói vòng ${i + 1}`), h("ul", { class: "gex", style: "margin:0" }, tips.map(t => h("li", null, t)))) : null,
+      i < 3 ? [spModelCard(need), spReady(need) ? recBox(judge, { max: T[i], autoMax: true, label: `● Nói vòng ${i + 1}`, hint: `Nói tối đa ${T[i]} giây.` }) : null] : null,
+      i ? h("div", { class: "tbl" }, h("table", null, h("tr", null, h("th", null, ""), [1, 2, 3].map(k => h("th", { scope: "col" }, "Vòng " + k))), row("Từ mỗi phút", a => a.fl.wpm, 1), row("Từ mỗi cụm nói liền", a => a.fl.run, 1), row("Ngừng từ 1 giây", a => a.fl.long, -1), row("Tiếng “ừm, à”", a => a.fl.fillers, -1), row("Phát âm", a => a.pron.score, 1))) : null,
+      i === 3 ? h("p", { class: "note " + (R.an[2].fl.wpm > R.an[0].fl.wpm ? "good" : ""), style: "margin:0" }, R.an[2].fl.wpm > 190 ? `Vòng 3 nói ${R.an[2].fl.wpm} từ/phút, đã hơi nhanh. Đừng ép nhanh hơn nữa, giữ rõ âm và ngắt đúng cụm.` : R.an[2].fl.wpm > R.an[0].fl.wpm ? `Tốc độ tăng từ ${R.an[0].fl.wpm} lên ${R.an[2].fl.wpm} từ/phút so với vòng 1. Mai chọn câu khác để thấy nó có giữ được không.` : "Vòng 3 chưa nhanh hơn vòng 1. Lần sau nói ít ý hơn, dùng lại nguyên câu của vòng trước.") : null,
+      last ? h("details", null, h("summary", null, `Xem kỹ vòng ${i}`), h("div", { style: "margin-top:8px" }, metricsView(last, null))) : null),
+    H.length ? h("details", { class: "card" }, h("summary", null, h("b", null, `Các lần trước (${H.length})`)), h("div", { class: "stack", style: "gap:0;margin-top:8px" }, H.slice().reverse().slice(0, 10).map(x => h("div", { class: "errline" }, h("span", null, x.q), h("span", { class: "small muted" }, `${x.d.split("-").reverse().join("/")} · ${x.wpm.join(" → ")} từ/phút · phát âm ${x.pron.map(z => z ?? "–").join(" → ")}`))))) : null);
+}
+
+/* ----- Micro có thu lẫn tiếng mẫu từ loa không (chế độ nói đuổi): so dạng sóng ----- */
+function coLeak(u, m) {
+  const dn = a => { const o = new Float32Array(Math.floor(a.length / 4)); for (let i = 0; i < o.length; i++) o[i] = (a[i * 4] + a[i * 4 + 1] + a[i * 4 + 2] + a[i * 4 + 3]) / 4; return o; }, U = dn(u), M = dn(m), W = Math.min(3200, M.length); if (U.length < W) return 0;
+  let bs = 0, be = -1; for (let s = 0; s + W <= M.length; s += 400) { let e = 0; for (let j = 0; j < W; j += 4) e += M[s + j] ** 2; if (e > be) { be = e; bs = s; } } const x = M.subarray(bs, bs + W); let xx = 0; for (const v of x) xx += v * v; let best = 0, yy = 0; for (let j = 0; j < W; j++) yy += U[j] ** 2;
+  for (let o = 0; o + W < U.length; o++) { if (yy > 1e-6) { let c = 0; for (let j = 0; j < W; j += 2) c += x[j] * U[o + j]; const r = Math.abs(2 * c) / Math.sqrt(xx * yy + 1e-12); if (r > best) best = r; } yy += U[o + W] ** 2 - U[o] ** 2; } return best;
+}
+
+/* =================== Gắn vào app =================== */
+(function () {
+  const _or = onRoute; window.removeEventListener("hashchange", _or);
+  onRoute = function () { const raw = (location.hash || "").slice(1); if (raw !== "coach") return _or(); if (raw !== UI.route) { try { stopTTS(); gmStopAll(); } catch {} UI.route = raw; if (UI.co?.saved) UI.co = null; $("#lookup").hidden = true; render(); window.scrollTo(0, 0); } };
+  window.addEventListener("hashchange", () => onRoute());
+  const _nav = navTab; navTab = r => r === "coach" ? "today" : _nav(r); PLAN_LINKS.push("coach");
+  const _ri = renderInner; renderInner = function () { if (UI.route !== "coach") return _ri(); const n = pageCoach(); renderNav(); UI.keyH = e => { if (e.key === "Enter" && !e.target.closest("input,textarea,button,a")) document.querySelector(".co-next")?.click(); }; $("#main").replaceChildren(n); renderAsk(); };
+  const _ti = todayItems; todayItems = function (t, lg) { const items = _ti(t, lg); try { const done = co().log[t] || 0, d = coDue(t); if (done || d.n) items.unshift({ tag: "Ôn", title: done ? "Ôn thông minh" : `Ôn thông minh: ${d.n} câu đến hạn`, sub: "Trộn ngữ pháp, nghe và phát âm đã học, hỏi lại đúng lúc sắp quên", min: Math.max(2, Math.round(d.n * 0.45)), href: "#coach", ok: done > 0, doneSub: `Đã ôn ${done} câu hôm nay` }); } catch (e) { console.warn(e); } return items; };
+  document.head.append(h("style", null, ".co-line{font-size:1.2rem;line-height:2.1;margin:0}.co-in{font:inherit;font-weight:700;border:0;border-bottom:2px solid var(--edge,#111);background:color-mix(in srgb,#1c7ed6 6%,transparent);padding:0 4px;text-align:center;max-width:100%}.co-in:focus{outline:2px solid #1c7ed6;outline-offset:2px}"));
+})();
 </script>
 
 </body>
