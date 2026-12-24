@@ -55,7 +55,7 @@ function gmSong() {
     singBtn.disabled = true; singBtn.textContent = "🎤 Đang ghi…";
     try { const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), mr = new MediaRecorder(stream), parts = [];
       mr.ondataavailable = e => parts.push(e.data); mr.start(); const a = play(1);
-      await new Promise(r => { if (!a) return setTimeout(r, (L.e - L.s) * 1000); a.addEventListener("ended", r, { once: true }); setTimeout(r, (L.e - L.s) * 1000 + 3000); });
+      await new Promise(r => { if (!a) return setTimeout(r, (L.e - L.s) * 1000); a.addEventListener("ended", r, { once: true }); a.addEventListener("pause", r, { once: true }); setTimeout(r, (L.e - L.s) * 1000 + 3000); });
       await new Promise(r => setTimeout(r, 400)); mr.onstop = () => { stream.getTracks().forEach(t => t.stop()); if (S.rec) URL.revokeObjectURL(S.rec); S.rec = URL.createObjectURL(new Blob(parts, { type: mr.mimeType })); render(); }; mr.stop();
     } catch (e) { toast(e?.name === "NotAllowedError" ? "Bạn chưa cho phép dùng micro." : "Chưa ghi được: " + (e?.message || e)); singBtn.disabled = false; singBtn.textContent = "🎤 Hát theo dòng này"; } } }, "🎤 Hát theo dòng này");
   box.append(h("section", { class: "card stack", style: "gap:12px" },

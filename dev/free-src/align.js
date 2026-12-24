@@ -40,6 +40,7 @@ function alEnergy(a16) {
   for (let f = 0; f < fr.length; f++) { let s = 0; for (let j = f * hop; j < f * hop + hop; j++) s += a16[j] * a16[j]; fr[f] = Math.sqrt(s / hop); }
   return fr;
 }
+const alPhLen = t => spSpell(t).split(/\s+/).reduce((n, w) => { const ph = SP.lexData && spWordPh(SP.lexData, w); return n + (ph ? ph.length : w.length * 0.85); }, 0);
 function alSilence(a16, sents) {
   const fr = alEnergy(a16), srt = Array.from(fr).sort((x, y) => x - y), noise = srt[Math.floor(srt.length * 0.1)] || 0, peak = srt[Math.floor(srt.length * 0.95)] || 0;
   const thr = Math.max(noise * 2.5, peak * 0.06, 0.003), sil = Array.from(fr, v => v < thr);
@@ -53,7 +54,8 @@ function alSilence(a16, sents) {
   cand.sort((a, b) => a.c - b.c);
   const n = sents.length, S0 = first * 0.01, S1 = (last + 1) * 0.01;
   if (n === 1) return [[Math.max(0, S0 - 0.15), Math.min(a16.length / 16000, S1 + 0.2)]];
-  const w = sents.map(x => x.x.length + 6), W = w.reduce((a, b) => a + b, 0);
+  /* Độ dài dự kiến của mỗi câu: bài có sẵn thì lấy thêm độ dài đã biết từ bản thu mẫu, bài khác thì theo số âm (đúng hơn đếm chữ cái, nhất là số và chữ viết tắt) */
+  const wp = sents.map(x => alPhLen(x.x) + 2), kS = sents.every(x => x.kd > 0) ? sents.reduce((q, x) => q + x.kd, 0) : 0, pS = wp.reduce((q, x) => q + x, 0), w = kS ? wp.map((x, i) => x / pS + sents[i].kd / kS) : wp, W = w.reduce((a, b) => a + b, 0);
   const pts = [{ c: S0, len: 1, start: true }, ...cand, { c: S1, len: 1, end: true }], m = pts.length;
   /* D[i][j]: chi phí tốt nhất khi ranh giới thứ i rơi vào điểm j */
   const speech = (S1 - S0) - cand.reduce((a, x) => a + x.len, 0), rate = Math.max(1, speech) / W;
@@ -64,12 +66,12 @@ function alSilence(a16, sents) {
     const N = new Float64Array(m).fill(INF), bk = new Int32Array(m).fill(-1);
     for (let j = 1; j < m; j++) {
       if (i === n && j !== m - 1) continue; if (i < n && j === m - 1) continue;
-      const bonus = j === m - 1 ? 0 : pts[j].weak ? 0.6 : -1.6 * Math.min(1, pts[j].len / 0.45);
+      const bonus = j === m - 1 ? 0 : pts[j].weak ? 3 : -1.6 * Math.min(1, pts[j].len / 0.45);
       for (let k = 0; k < j; k++) {
         if (D[k] >= INF) continue;
         const dur = (pts[j].c - pts[k].c) - (pre[j] - pre[k + 1]) - (k > 0 ? pts[k].len / 2 : 0) - (j < m - 1 ? pts[j].len / 2 : 0);
         if (dur < E[i - 1] * 0.25 || dur > E[i - 1] * 4 + 2) continue;
-        const z = (dur - E[i - 1]) / (E[i - 1] * 0.35 + 0.25), c = D[k] + z * z + bonus;
+        const z = (dur - E[i - 1]) / (E[i - 1] * 0.11 + 0.12), c = D[k] + z * z + bonus;
         if (c < N[j]) { N[j] = c; bk[j] = k; }
       }
     }
@@ -119,6 +121,7 @@ async function alGet(key, url, sents, { forced = "auto", onProg } = {}) {
       alLocal.set(key, out); AL.mem[key] = out; window.__alShare?.({ put: key, segs: f.segs, words: f.words }).catch(() => {}); return out;
     } catch (e) { console.warn("căn cưỡng bức lỗi", e); }
   }
+  await spLex().catch(() => {});
   const segs = alSilence(d.a16, sents) || sents.map((_, i) => [d.dur * i / want, d.dur * (i + 1) / want]);
   return AL.mem[key] = { segs, how: "silence" };
 }
@@ -137,7 +140,7 @@ function lsSegs(s, src) {
   const sents = alSents(s), key = src.key, have = UI.lsSeg[key];
   if (have) return have;
   if (src.exact?.length === sents.length) { const T = src.exact, segs = T.map((z, i) => [Math.max(0, z[1] - 0.1, i ? (T[i - 1][2] + z[1]) / 2 : 0), Math.min(z[2] + 0.15, i < T.length - 1 ? (z[2] + T[i + 1][1]) / 2 : z[2] + 0.4)]); return UI.lsSeg[key] = { state: "ok", how: "exact", segs }; }
-  const st = UI.lsSeg[key] = { state: "loading", segs: null };
+  const st = UI.lsSeg[key] = { state: "loading", segs: null }, K = (UI.lsA || {}).id === s.id ? UI.lsA.segs : null; if (K?.length === sents.length) sents.forEach((x, i) => { x.kd = K[i][2] - K[i][1]; });
   const rr = () => { if (document.querySelector("[data-lsseg]")) render(); };
   alGet(key, src.url, sents, { forced: false }).then(async r => {
     Object.assign(st, { state: "ok", segs: r.segs, how: r.how, words: r.words }); rr();
@@ -164,19 +167,22 @@ function lsSegNote(s, src, st) {
     h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => lsSegForce(s, src) }, "Căn cả bài chính xác"), h("button", { class: "btn btn-quiet", type: "button", onclick: async () => { await spLoad("ph").catch(() => {}); render(); } }, "Bật bộ chấm (145 MB lần đầu)"), st.prog ? h("span", { class: "small muted" }, st.prog) : null));
 }
 async function lsPlaySent(src, seg, rate) { const d = await alDecode(src.url); return alPlay(d.buf, seg[0], seg[1], rate); }
-/* Căn chính xác riêng câu đang học (cùng câu trước và sau) khi đã có bộ chấm: vài giây, không phải chờ căn cả bài */
+/* Mốc chính xác của riêng câu đang học (căn cùng câu trước và sau bằng mô hình âm vị): vài giây, không phải chờ căn cả bài.
+   Trả về promise; máy chưa có bộ chấm thì trả về mốc theo khoảng lặng */
+function lsSegFine(s, src, st, i) {
+  if (!st?.segs) return Promise.resolve(null);
+  if (st.how !== "silence") return Promise.resolve(st.segs[i]);
+  const f = (st.fine ||= {}), P0 = (st.fineP ||= {}); if (f[i]) return Promise.resolve(f[i]);
+  return P0[i] ||= (async () => {
+    if (!spReady(["ph"])) { if (!(await spCached(["ph"]))) { delete P0[i]; return st.segs[i]; } await spLoad("ph"); }
+    const d = await alDecode(src.url), sents = alSents(s), n = sents.length, lo = Math.max(0, i - 1), hi = Math.min(n - 1, i + 1);
+    const a = Math.max(0, st.segs[lo][0] - 1), b = Math.min(d.dur, st.segs[hi][1] + 1), r = await alForced(d.a16.subarray(Math.floor(a * 16000), Math.ceil(b * 16000)), sents.slice(lo, hi + 1));
+    const m = r.segs[i - lo]; return f[i] = [+(a + m[0]).toFixed(2), +(a + m[1]).toFixed(2)];
+  })().catch(e => { console.warn("căn câu", e); return st.segs[i]; });
+}
 function lsSegAt(s, src, st, i) {
   if (!st?.segs) return null;
   if (st.how !== "silence") return st.segs[i];
-  const f = (st.fine ||= {}); if (f[i]) return f[i];
-  if (spReady(["ph"]) && !(st.refining ||= {})[i]) {
-    st.refining[i] = true;
-    (async () => {
-      const d = await alDecode(src.url), sents = alSents(s), n = sents.length, lo = Math.max(0, i - 1), hi = Math.min(n - 1, i + 1);
-      const a = Math.max(0, st.segs[lo][0] - 1), b = Math.min(d.dur, st.segs[hi][1] + 1), r = await alForced(d.a16.subarray(Math.floor(a * 16000), Math.ceil(b * 16000)), sents.slice(lo, hi + 1));
-      const m = r.segs[i - lo]; f[i] = [+(a + m[0]).toFixed(2), +(a + m[1]).toFixed(2)];
-      if (document.querySelector("[data-lsseg]")) render();
-    })().catch(e => console.warn("căn câu", e));
-  }
-  return st.segs[i];
+  if (!st.fine?.[i]) lsSegFine(s, src, st, i);
+  return st.fine?.[i] || st.segs[i];
 }

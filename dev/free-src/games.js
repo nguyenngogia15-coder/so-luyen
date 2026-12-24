@@ -113,7 +113,7 @@ function gmSpell() {
     }
     const seal = seals[S.seal], txt = seal.s[S.i], back = () => { S.seal = null; render(); };
     if (txt == null) {
-      const vals = Object.values(S.sc), avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0, win = avg >= 75;
+      const vals = seal.s.map((_, k) => S.sc[k] ?? 0), avg = Math.round(vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length)), win = avg >= 75; /* câu bỏ qua tính 0 */
       if (win && (st.won[seal.id] ?? -1) < avg) { st.won[seal.id] = avg; saveProfile(); }
       if (!S.paid) { S.paid = 1; gmXp(win ? 20 : 6, "speaking", 3, "spell"); }
       box.replaceChildren(gmHead("Đọc thần chú · " + seal.t, "", null), h("section", { class: "card stack gm-over" + (win ? " gm-win" : ""), style: "gap:10px;align-items:center;text-align:center" }, h("span", { class: "gm-big" }, win ? "✦" : avg), h("p", { style: "margin:0" }, win ? `Phong ấn đã vỡ! Trung bình ${avg} điểm.` : `Trung bình ${avg} điểm, cần 75. Thử lại nhé!`),
@@ -124,7 +124,7 @@ function gmSpell() {
     box.replaceChildren(gmHead("Đọc thần chú · " + seal.t, `Câu ${S.i + 1}/3`, null),
       h("section", { class: "card stack gm-spell", style: "gap:12px;align-items:center;text-align:center" }, h("span", { class: "gm-rune big" }, "◈"), h("p", { class: "gm-incant" }, txt),
         h("button", { class: "btn", type: "button", onclick: () => gmAudio(seal.id + "-" + S.i).catch(() => spSay(txt)) }, "🔊 Nghe thần chú mẫu"),
-        spModelCard(["phx"]), spReady(["phx"]) ? recBox(judge, { max: 10, hint: "Đọc to cả câu rồi bấm Dừng." }) : null,
+        spModelCard(["phx"]), spReady(["phx"]) ? recBox(judge, { max: recMax(txt), hint: "Đọc to cả câu rồi bấm Xong." }) : null,
         S.res ? resultView(S.res, { label: "Sức mạnh" }) : null,
         h("div", { class: "row", style: "justify-content:center" }, h("button", { class: "btn" + (S.sc[S.i] != null ? " btn-primary" : ""), type: "button", onclick: () => { S.i++; S.res = null; render(); } }, S.sc[S.i] != null ? "Câu tiếp →" : "Bỏ qua →"), h("button", { class: "btn btn-quiet", type: "button", onclick: back }, "Thoát"))));
   }, e => box.replaceChildren(h("p", { class: "note bad" }, "Chưa tải được: " + e.message)));
@@ -142,10 +142,11 @@ function gmTalk() {
     T.phase = "rec"; T.el = 0; render();
     try {
       const blob = await autoRec({ maxSec: 60, quietSec: 3, idleSec: 6, onState: (s, x) => { if (x) { T.el = x.el; const el = document.querySelector(".gm-talk-t"); if (el) el.textContent = Math.floor(x.el) + " giây"; const bar = document.querySelector(".gm-time i"); if (bar) bar.style.width = Math.min(100, x.el / 60 * 100) + "%"; } } });
-      const a = await spDecode(blob), z = spPauses(a), secs = Math.min(60, Math.round(a.length / 16000));
-      T.res = { secs, win: secs >= 59, speech: z.speech, blob, words: null }; T.phase = "done";
+      const a = await spDecode(blob), z = spPauses(a), voiced = spVoiced(a), secs = voiced < 0.3 ? 0 : Math.min(60, Math.round(a.length / 16000));
+      /* Đủ 60 giây nhưng phải thật sự có giọng nói (tiếng quạt, nhạc nền không tính) */
+      T.res = { secs, win: secs >= 59 && voiced >= 12, few: secs >= 59 && voiced < 12, speech: Math.min(z.speech, voiced * 2.5), blob, words: null }; T.phase = "done";
       if (secs > (st.best || 0)) st.best = secs; if (T.res.win) st.w = (st.w || 0) + 1; gmXp(T.res.win ? 25 : 5, "speaking", 1, "talk"); render();
-    } catch (e) { T.phase = "pick"; toast(e?.name === "NotAllowedError" ? "Bạn chưa cho phép dùng micro." : "Chưa ghi âm được."); render(); }
+    } catch (e) { T.phase = "pick"; if (e?.cancel) return; toast(micErr(e)); render(); }
   };
   const count = async () => { T.res.words = "…"; render(); try { const tr = await spTranscribe(await spDecode(T.res.blob)); const n = tr.text.split(/\s+/).filter(Boolean).length; T.res.words = n; T.res.wpm = Math.round(n / Math.max(1, T.res.secs) * 60); T.res.text = tr.text; } catch (e) { T.res.words = null; toast("Chưa đếm được từ"); } render(); };
   return h("div", { class: "stack", style: "gap:12px" },
@@ -153,7 +154,7 @@ function gmTalk() {
     h("section", { class: "card stack", style: "gap:10px" }, h("span", { class: "eyebrow" }, "Chủ đề"), h("h3", { style: "margin:0" }, T.card.card), h("span", { class: "small" }, "You should say:"), h("ul", { class: "small", style: "margin:0;padding-left:18px" }, (T.card.pts || []).map(p => h("li", null, p))),
       T.phase === "pick" ? h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, h("button", { class: "btn btn-primary", type: "button", onclick: go }, "● Bắt đầu nói"), h("button", { class: "btn", type: "button", onclick: () => { T.card = null; render(); } }, "🎲 Bốc chủ đề khác")) : null,
       T.phase === "rec" ? h("div", { class: "stack", style: "gap:6px" }, h("b", { class: "gm-talk-t gm-big", style: "font-size:2rem" }, "0 giây"), h("div", { class: "gm-time" }, h("i", { style: "width:0%" })), h("span", { class: "small muted" }, "Cứ nói tiếp! Ngừng quá 3 giây là máy dừng."), h("button", { class: "btn", type: "button", onclick: () => SHW.rec?.stop() }, "■ Dừng")) : null,
-      T.phase === "done" ? h("div", { class: "stack gm-over" + (T.res.win ? " gm-win" : ""), style: "gap:8px" }, h("b", { style: "font-size:1.4rem" }, T.res.win ? "🏆 Bạn nói đủ 1 phút!" : `Dừng ở giây thứ ${T.res.secs}`), h("span", { class: "small muted" }, `Thời gian có tiếng nói: ${Math.round(T.res.speech)} giây.`),
+      T.phase === "done" ? h("div", { class: "stack gm-over" + (T.res.win ? " gm-win" : ""), style: "gap:8px" }, h("b", { style: "font-size:1.4rem" }, T.res.win ? "🏆 Bạn nói đủ 1 phút!" : T.res.few ? "Đủ 60 giây nhưng máy nghe thấy quá ít giọng nói" : T.res.secs ? `Dừng ở giây thứ ${T.res.secs}` : "Máy chưa nghe thấy bạn nói"), h("span", { class: "small muted" }, `Thời gian có tiếng nói: ${Math.round(T.res.speech)} giây.`),
         T.res.words == null ? h("button", { class: "btn", type: "button", style: "align-self:flex-start", onclick: count }, "Đếm số từ và tốc độ nói") : T.res.words === "…" ? h("span", { class: "small" }, "Đang chép lời…") : h("span", null, `${T.res.words} từ · ${T.res.wpm} từ/phút ` + (T.res.wpm >= 120 ? "(trôi chảy)" : T.res.wpm >= 90 ? "(khá)" : "(còn chậm, mục tiêu 110–150)")),
         T.res.text ? h("p", { class: "small muted", style: "margin:0" }, T.res.text) : null,
         h("div", { class: "row", style: "gap:8px" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => { T.phase = "pick"; T.res = null; render(); } }, "Thử lại chủ đề này"), h("button", { class: "btn", type: "button", onclick: () => { UI.gt = null; render(); } }, "Chủ đề mới"))) : null));
@@ -168,10 +169,10 @@ function gmQuick() {
     for (let s = 5; s > 0; s--) { Q.cd = s; const el = document.querySelector(".gm-cd"); if (el) el.textContent = s; await new Promise(r => setTimeout(r, 1000)); if (UI.gq !== Q) return; }
     Q.phase = "rec"; render();
     try {
-      const blob = await autoRec({ maxSec: 25, quietSec: 2, idleSec: 3 }), a = await spDecode(blob), z = spPauses(a);
+      const blob = await autoRec({ maxSec: 40, quietSec: 3, idleSec: 4 }), a = await spDecode(blob), voiced = spVoiced(a), z = { speech: voiced < 0.3 ? 0 : Math.min(spPauses(a).speech, voiced * 2.5) }; if (UI.gq !== Q) return;
       if (z.speech >= 4) { Q.streak++; Q.msg = `Tốt! Nói ${Math.round(z.speech)} giây.`; addAct("speaking", 1); ask(); }
-      else { Q.phase = "over"; Q.msg = z.speech < 0.5 ? "Bạn chưa kịp nói trong 3 giây." : `Trả lời quá ngắn (${z.speech.toFixed(1)} giây). Cần ít nhất 2 câu, khoảng 4 giây.`; if (Q.streak > (st.best || 0)) st.best = Q.streak; gmXp(Math.min(40, Q.streak * 4), "speaking", Math.max(0.5, (Q.n || Q.streak + 1) * 0.5), "quick"); render(); }
-    } catch (e) { Q.phase = "start"; toast("Chưa ghi âm được."); render(); }
+      else { Q.phase = "over"; Q.msg = z.speech < 0.5 ? "Bạn chưa kịp nói trong 4 giây." : `Trả lời quá ngắn (${z.speech.toFixed(1)} giây). Cần ít nhất 2 câu, khoảng 4 giây.`; if (Q.streak > (st.best || 0)) st.best = Q.streak; gmXp(Math.min(40, Q.streak * 4), "speaking", Math.max(0.5, (Q.n || Q.streak + 1) * 0.5), "quick"); render(); }
+    } catch (e) { if (e?.cancel) return; Q.phase = "start"; toast(micErr(e)); render(); }
   };
   return h("div", { class: "stack", style: "gap:12px" },
     gmHead("Phản xạ nhanh", "Câu hỏi Part 1 hiện ra, có 5 giây suy nghĩ rồi phải trả lời ít nhất 2 câu. Trả lời được thì câu tiếp đến ngay; chuỗi càng dài càng nhiều điểm.", st.best),
@@ -179,7 +180,7 @@ function gmQuick() {
       Q.phase === "start" || Q.phase === "over" ? [Q.phase === "over" ? [h("span", { class: "gm-big" }, Q.streak), h("span", { class: "eyebrow" }, "câu liên tiếp"), h("p", { style: "margin:0" }, Q.msg)] : h("p", { style: "margin:0" }, "Chuẩn bị micro. Máy tự ghi âm khi hết 5 giây."),
         h("button", { class: "btn btn-primary", type: "button", onclick: () => { Q.streak = 0; Q.msg = ""; ask(); } }, Q.phase === "over" ? "Chơi lại" : "Bắt đầu")] : null,
       Q.phase === "think" ? [h("span", { class: "chip" }, `Chuỗi ${Q.streak}`), h("p", { class: "gm-incant" }, Q.q), h("span", { class: "small muted" }, "Suy nghĩ…"), h("b", { class: "gm-cd gm-big" }, Q.cd)] : null,
-      Q.phase === "rec" ? [h("span", { class: "chip" }, `Chuỗi ${Q.streak}`), h("p", { class: "gm-incant" }, Q.q), h("b", { class: "gm-live" }, "● Đang nghe bạn nói"), h("span", { class: "small muted" }, Q.msg || "Ngừng 2 giây là máy chấm."), h("button", { class: "btn", type: "button", onclick: () => SHW.rec?.stop() }, "Xong")] : null));
+      Q.phase === "rec" ? [h("span", { class: "chip" }, `Chuỗi ${Q.streak}`), h("p", { class: "gm-incant" }, Q.q), h("b", { class: "gm-live" }, "● Đang nghe bạn nói"), h("span", { class: "small muted" }, Q.msg || "Nói xong bấm Xong, hoặc ngừng 3 giây là máy chấm."), h("button", { class: "btn", type: "button", onclick: () => SHW.rec?.stop() }, "Xong")] : null));
 }
 
 /* ----- Nhại ngữ điệu: so đường cao độ (lên xuống giọng) và độ nhấn giữa bạn với giọng mẫu ----- */
@@ -226,11 +227,14 @@ function gmTone() {
     if (!N.key) N.key = deckPick("tone", keys, String);
     const text = N.key.charAt(0).toUpperCase() + N.key.slice(1);
     const model = async () => { const gc = typeof gemClip === "function" ? await gemClip("sp", N.key).catch(() => null) : null; if (gc) return spTrim(await spDecode(gc)); const e = ix[N.key], ab = await spvShard(e[0]); return spTrim(await spDecode(new Blob([new Uint8Array(ab, e[1], e[2])], { type: "audio/mpeg" }))); };
-    const judge = async (blob, say) => { say?.("Đang so giọng…"); const m = gmPitch(await model()), u = gmPitch(spTrim(await spDecode(blob))); if (u.filter(x => x.st != null).length < 5) throw { vn: "Chưa nghe rõ giọng bạn. Nói to và gần micro hơn." }; const r = gmCompare(m, u); N.res = { ...r, m, u }; if (r.score > (st.best || 0)) st.best = r.score; gmXp(Math.round(r.score / 10), "speaking", 1, "tone"); render(); };
+    const judge = async (blob, say) => { say?.("Đang kiểm tra câu…");
+      /* Phải nói đúng câu này thì mới so ngữ điệu: ngân nga, im lặng hoặc nói câu khác không được điểm */
+      const { a: ua, z } = spSpeechOnly(await spDecode(blob)), ck = spStrict(await spLogp(ua), await spExpected(N.key), z.speech); if (ck.bad) throw { vn: SP_BAD[ck.bad] };
+      say?.("Đang so giọng…"); const m = gmPitch(await model()), u = gmPitch(ua); if (u.filter(x => x.st != null).length < 5) throw { vn: "Chưa nghe rõ giọng bạn. Nói to và gần micro hơn." }; const r = gmCompare(m, u); r.score = Math.round(r.score * ck.cover * ck.fit); N.res = { ...r, m, u }; if (r.score > (st.best || 0)) st.best = r.score; gmXp(Math.round(r.score / 10), "speaking", 1, "tone"); render(); };
     box.replaceChildren(gmHead("Nhại ngữ điệu", "Nghe câu mẫu rồi nói lại y hệt cách lên xuống giọng và chỗ nhấn. Máy vẽ đường giọng của bạn (cam) lên giọng mẫu (xanh) và chấm như karaoke.", st.best),
       h("section", { class: "card stack", style: "gap:12px;align-items:center;text-align:center" }, h("p", { class: "gm-incant" }, text),
         h("div", { class: "row", style: "gap:8px;justify-content:center" }, h("button", { class: "btn", type: "button", onclick: () => spSay(N.key) }, "🔊 Nghe mẫu"), h("button", { class: "btn", type: "button", onclick: () => spSay(N.key, 0.8) }, "🐢 Nghe chậm")),
-        recBox(judge, { max: 10, hint: "Nói lại câu rồi bấm Dừng." }),
+        spModelCard(["ph"]), spReady(["ph"]) ? recBox(judge, { max: recMax(text), hint: "Nói lại cả câu rồi bấm Xong." }) : null,
         N.res ? h("div", { class: "stack", style: "gap:8px;width:100%" }, h("div", { class: "row", style: "gap:14px;justify-content:center;align-items:baseline;flex-wrap:wrap" }, h("span", { class: "gm-big" }, N.res.score), h("span", null, `Lên xuống giọng ${N.res.sP} · Độ nhấn ${N.res.sE}`)),
           h("div", { class: "gm-tone", html: gmToneSvg(N.res.m, N.res.u, N.res.map) }), h("div", { class: "row small", style: "gap:14px;justify-content:center" }, h("span", null, h("i", { class: "boss-dot", style: "background:#1c7ed6" }), "Giọng mẫu"), h("span", null, h("i", { class: "boss-dot", style: "background:#e8590c" }), "Giọng bạn"), h("span", { class: "muted" }, "Cột mờ: chỗ nói to (nhấn)")),
           h("p", { class: "small muted", style: "margin:0" }, N.res.score >= 80 ? "Rất giống giọng mẫu!" : N.res.sP < N.res.sE ? "Giọng bạn còn đều đều. Nghe lại xem chỗ nào lên cao, chỗ nào xuống ở cuối câu." : "Chỗ nhấn chưa khớp. Nhấn mạnh hơn vào từ quan trọng, đọc lướt các từ nhỏ.")) : null,
@@ -240,7 +244,7 @@ function gmTone() {
 }
 
 /* Dừng mọi âm thanh đang phát (khi bấm Dừng, đổi mục hoặc chuyển trang) */
-function gmStopAll() { try { if (UI.gc?.on && !UI.gc.res && !UI.gc.over) { UI.gc.paused = true; clearInterval(GM.tk); } } catch {} try { SHW.player?.pauseVideo(); } catch {} try { alStop(); } catch {} try { SPV.audio?.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} try { stopTTS(); } catch {} }
+function gmStopAll() { try { if (MIC.rec && !MIC.rec.hold && !document.hidden && UI.room?.phase !== "run") MIC.rec.cancel(); } catch {} try { if (UI.gc?.on && !UI.gc.res && !UI.gc.over) { UI.gc.paused = true; clearInterval(GM.tk); } } catch {} try { SHW.player?.pauseVideo(); } catch {} try { alStop(); } catch {} try { SPV.audio?.pause(); } catch {} try { speechSynthesis.cancel(); } catch {} try { stopTTS(); } catch {} }
 window.addEventListener("hashchange", gmStopAll);
 document.addEventListener("visibilitychange", () => { if (document.hidden) gmStopAll(); });
 const LS_GAMES = [["g-news", "🎮 Nhà báo điền tin", null, () => [gmNews()]], ["g-chase", "🎮 Đuổi giọng", null, () => [gmChase()]]];

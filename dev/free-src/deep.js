@@ -37,7 +37,7 @@ function dpSentOf(s, it, g) {
 }
 function dpPlayer(s, i, label) {
   const src = lsSrcInfo(s), st = src ? lsSegs(s, src) : { state: "loading" }, seg = i >= 0 ? lsSegAt(s, src, st, i) : null;
-  const go = r => seg && lsPlaySent(src, seg, r).catch(() => {});
+  const go = async r => { if (seg) lsPlaySent(src, await lsSegFine(s, src, st, i) || seg, r).catch(() => {}); };
   return h("div", { class: "row", style: "gap:6px", "data-lsseg": "1" }, h("button", { class: "btn btn-primary", type: "button", disabled: !seg || null, onclick: () => go(1) }, label || "▶ Nghe câu này"), h("button", { class: "btn btn-quiet", type: "button", disabled: !seg || null, onclick: () => go(0.75) }, "🐢 0.75×"), !seg ? h("span", { class: "small muted" }, st.state === "loading" ? "Đang dò mốc câu…" : "") : null);
 }
 function dpStepBar(step) {
@@ -128,12 +128,12 @@ function dpRun(s, D) {
             h("p", { class: "dp-toks", style: "margin:0" }, toks.map((t, q) => h("button", { type: "button", class: "dp-tok" + ((F.mark || []).includes(q) ? " on" : ""), onclick: () => { F.mark ||= []; F.mark = F.mark.includes(q) ? F.mark.filter(z => z !== q) : [...F.mark, q]; render(); } }, t)))) : h("span", { class: "small muted" }, "Mở lời thoại ở bước 5, tìm chỗ người nói đổi ý hoặc nói vòng.");
         } else if (k === "focus") {
           const S = alSents(s), from = Math.max(0, i - 2), around = i >= 0 ? S.slice(from, i + 1) : [];
-          const src = lsSrcInfo(s), st = src ? lsSegs(s, src) : {}, a0 = i >= 0 ? lsSegAt(s, src, st, from) : null, a1 = i >= 0 ? lsSegAt(s, src, st, i) : null;
+          const src = lsSrcInfo(s), st = src ? lsSegs(s, src) : {}, a0 = i >= 0 ? lsSegAt(s, src, st, from) : null, a1 = i >= 0 ? lsSegAt(s, src, st, i) : null, rng = async r => { const [x, y] = await Promise.all([lsSegFine(s, src, st, from), lsSegFine(s, src, st, i)]); if (x && y) lsPlaySent(src, [x[0], y[1]], r).catch(() => {}); };
           const pat = g.type !== "gap" ? "(?!x)x" : /^[a-z0-9]+$/i.test(String(ans).replace(/\s/g, "")) && String(ans).length > 3 ? String(ans).replace(/\s/g, "").split("").join("[^a-z0-9]{0,3}") : String(ans).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), mark = t => esc(t).replace(new RegExp("(" + pat + ")", "i"), "<mark>$1</mark>");
           task = i < 0 ? h("span", { class: "small muted" }, "Mở lời thoại ở bước 5, tìm đoạn chứa đáp án và nghe lại từ vài câu trước đó.") : h("div", { class: "stack", style: "gap:8px" },
             h("span", { class: "small" }, "Nghe lại từ 2 câu trước, giữ tập trung tới câu in đậm."),
             h("div", { class: "dp-ctx" }, around.map((x, q) => h("p", { class: q === around.length - 1 ? "on" : "", html: q === around.length - 1 ? mark(x.x) : esc(x.x) }))),
-            h("div", { class: "row", style: "gap:6px", "data-lsseg": "1" }, h("button", { class: "btn btn-primary", type: "button", disabled: !(a0 && a1) || null, onclick: () => lsPlaySent(src, [a0[0], a1[1]], 1).catch(() => {}) }, "▶ Nghe lại đoạn này"), h("button", { class: "btn btn-quiet", type: "button", disabled: !(a0 && a1) || null, onclick: () => lsPlaySent(src, [a0[0], a1[1]], 0.75).catch(() => {}) }, "🐢 0.75×"),
+            h("div", { class: "row", style: "gap:6px", "data-lsseg": "1" }, h("button", { class: "btn btn-primary", type: "button", disabled: !(a0 && a1) || null, onclick: () => rng(1) }, "▶ Nghe lại đoạn này"), h("button", { class: "btn btn-quiet", type: "button", disabled: !(a0 && a1) || null, onclick: () => rng(0.75) }, "🐢 0.75×"),
               h("span", { class: "small muted" }, "Lần này nghe ra chưa?"), ["Ra rồi", "Chưa"].map((t, q) => h("button", { type: "button", class: "opt", "aria-pressed": String(F.ok === q), onclick: () => { F.ok = q; render(); } }, t))),
             F.ok === 1 ? h("p", { class: "small muted", style: "margin:0" }, "Vẫn chưa thì đây có thể là lỗi không nghe ra âm: chép chính tả câu in đậm ở mục Nghe chép.") : null);
         } else {

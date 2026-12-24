@@ -163,7 +163,7 @@ async function spExpected(text) {
 async function spLogp(a, onProg, which = "ph") {
   which = spK(which); await spLoad(which); const MOD = which === "phx" ? SP.phx : SP.ph, xm = which === "phx" ? SP.xmap : null;
   /* Âm thanh dài: chạy từng khúc 6 giây (đệm 1 giây hai bên cho đủ ngữ cảnh), nghỉ giữa các khúc để trang không bị đơ */
-  const T = SP.T, SR = 16000, long = a.length > SR * 8, core = long ? SR * 6 : a.length, pad = long ? SR : 0, frames = [], times = [], nWin = Math.ceil(a.length / core);
+  const T = SP.T, SR = 16000, long = a.length > SR * 8, core = long ? SR * 6 : a.length, pad = long ? SR : 0, frames = [], sharp = [], times = [], nWin = Math.ceil(a.length / core);
   for (let o = 0, wi = 0; o < a.length; o += core, wi++) {
     onProg?.(wi, nWin);
     const s0 = Math.max(0, o - pad), s1 = Math.min(a.length, o + core + pad), seg = a.subarray(s0, s1); if (seg.length < 1600) break;
@@ -179,10 +179,15 @@ async function spLogp(a, onProg, which = "ph") {
       if (xm) { const acc = new Float64Array(NPH); for (let v = 0; v < V; v++) { const k = xm[v], p = e[v] / z; if (k >= 0) acc[k] += p; else bl += p; } for (let v = 0; v < NPH; v++) row[v] = Math.log(acc[v] + 1e-10); }
       else for (let v = 0; v < V; v++) { if (v < NPH) row[v] = Math.log(e[v] / z + 1e-10); else bl += e[v] / z; }
       row[NPH] = Math.log(bl + 1e-10); frames.push(row); times.push(tt);
+      if (!onProg) { /* nhiệt độ 1: chỉ dùng cho bước kiểm tra, không dùng để chấm */
+        const r1 = new Float32Array(NC), acc = new Float64Array(NPH); let m1 = -Infinity, z1 = 0, b1 = 0; for (let v = 0; v < V; v++) m1 = Math.max(m1, d[f * V + v]);
+        for (let v = 0; v < V; v++) { const p = Math.exp(d[f * V + v] - m1), k = xm ? xm[v] : v < NPH ? v : -1; z1 += p; if (k >= 0) acc[k] += p; else b1 += p; }
+        for (let v = 0; v < NPH; v++) r1[v] = Math.log(acc[v] / z1 + 1e-10); r1[NPH] = Math.log(b1 / z1 + 1e-10); sharp.push(r1);
+      }
     }
     if (long) await new Promise(r => setTimeout(r, 0));
   }
-  onProg?.(nWin, nWin); frames.m = which; frames.t = times; frames.step = times.length > 1 ? (times[times.length - 1] - times[0]) / (times.length - 1) : 0.02;
+  onProg?.(nWin, nWin); frames.m = which; frames.sharp = sharp.length ? sharp : null; frames.t = times; frames.step = times.length > 1 ? (times[times.length - 1] - times[0]) / (times.length - 1) : 0.02;
   return frames;
 }
 /* Căn chỉnh CTC cưỡng bức: mỗi âm mong đợi → dãy khung. Con trỏ lùi gói 2 bit/ô để căn được cả bài nghe dài vài phút */
@@ -203,7 +208,7 @@ function spAlign(L, seq) {
     }
     const tmp = D; D = N; N = tmp;
   }
-  let s = n > 1 && D[n - 2] > D[n - 1] ? n - 2 : n - 1; const segs = seq.map(() => []);
+  let s = n > 1 && D[n - 2] > D[n - 1] ? n - 2 : n - 1; const segs = seq.map(() => []); segs.tot = D[s];
   for (let t = F - 1; t >= 0; t--) { if (s % 2 === 1) segs[(s - 1) / 2].unshift(t); s -= (B[t * W + (s >> 2)] >> ((s & 3) << 1)) & 3; }
   return segs;
 }
@@ -287,16 +292,63 @@ function spGOP(L, exp) {
   const sc = words.filter(w => w.score != null);
   return { words, score: sc.length ? Math.round(sc.reduce((a, w) => a + w.score * w.phones.length, 0) / sc.reduce((a, w) => a + w.phones.length, 0)) : null };
 }
+/* ----- Kiểm tra trước khi cho điểm: có tiếng người không, có đúng câu này không, từ nào chưa đọc -----
+   Căn cưỡng bức luôn "tìm được" chỗ cho mọi âm, kể cả khi bạn im lặng hoặc nói câu khác, nên điểm từng âm một mình không đủ tin.
+   Độ lệch = (đường khớp tự do tốt nhất − đường ép theo câu) / số âm. Đọc đúng câu thì gần 0, nói câu khác hoặc tiếng ồn thì rất lớn.
+   Ngưỡng đo trên speechocean762 (người học thật), giọng mẫu, câu khác, tiếng Việt, tiếng ồn. */
+const SP_GATE = { phx: { w: [3.6, 7], s: [2.4, 4.4], cost: 5.5 }, ph: { w: [2.8, 5.6], s: [2.3, 3.8], cost: 4.6 } };
+/* Số giây hữu thanh (dây thanh rung, 70–400 Hz): tiếng quạt, gõ phím, thổi micro không có */
+function spVoiced(a) {
+  const hop = 160, fr = []; for (let i = 0; i + hop <= a.length; i += hop) { let s = 0; for (let j = i; j < i + hop; j++) s += a[j] * a[j]; fr.push(Math.sqrt(s / hop)); }
+  if (!fr.length) return 0; const so = fr.slice().sort((x, y) => x - y), thr = Math.max((so[Math.floor(so.length * 0.1)] || 0) * 2, (so[Math.min(so.length - 1, Math.floor(so.length * 0.95))] || 0) * 0.064, 0.0032);
+  let n = 0; const W = 512;
+  for (let i = 0; i + W + 230 < a.length; i += 320) {
+    let e = 0, mx = 0; for (let j = 0; j < W; j++) { e += a[i + j] * a[i + j]; mx += a[i + j]; } if (Math.sqrt(e / W) <= thr) continue; mx /= W;
+    let best = 0; for (let lag = 40; lag < 229 && best <= 0.6; lag += 3) { let c = 0, ey = 0, my = 0; for (let j = 0; j < W; j += 2) my += a[i + j + lag]; my /= W / 2; for (let j = 0; j < W; j += 2) { const x = a[i + j] - mx, y = a[i + j + lag] - my; c += x * y; ey += y * y; } let ex = 0; for (let j = 0; j < W; j += 2) { const x = a[i + j] - mx; ex += x * x; } best = Math.max(best, c / Math.sqrt(ex * ey + 1e-12)); }
+    if (best > 0.6) n++;
+  }
+  return n * 0.02;
+}
+function spFit(L, exp) {
+  const S = L.sharp || L, seq = [], cnt = exp.map(() => 0); exp.forEach((w, k) => (w.ph || []).forEach(p => { seq.push(A2I[phBase(p)]); cnt[k]++; }));
+  const bs = S.map(r => { let m = -Infinity; for (const v of r) if (v > m) m = v; return m; }), free = bs.reduce((x, y) => x + y, 0), segs = spAlign(S, seq); let i = 0;
+  const cost = cnt.map(n => { if (!n) return null; const lab = new Map(); let lo = Infinity, hi = -1; for (let q = i; q < i + n; q++) for (const t of segs[q]) { lab.set(t, seq[q]); lo = Math.min(lo, t); hi = Math.max(hi, t); } i += n; if (hi < 0) return 20; let c = 0; for (let t = lo; t <= hi; t++) c += bs[t] - S[t][lab.has(t) ? lab.get(t) : NPH]; return c / n; });
+  return { dev: segs.tot == null ? 99 : (free - segs.tot) / Math.max(1, seq.length), cost, n: seq.length };
+}
+/* Chấm có kiểm tra. speech = số giây có tiếng. Trả về kết quả như spGOP, thêm cover (tỉ lệ đã đọc), fit, unread; bad = lý do không chấm được */
+function spStrict(L, exp, speech) {
+  const G = SP_GATE[L.m === "phx" ? "phx" : "ph"], r0 = spGOP(L, exp), f0 = spFit(L, exp), N = f0.n, nw = exp.filter(w => w.ph).length;
+  const unread = exp.map((w, k) => !!w.ph && nw > 1 && ((f0.cost[k] > G.cost && r0.words[k].score < 60) || r0.words[k].score < 12));
+  const kept = exp.map((_, k) => k).filter(k => !unread[k]), ph = kept.filter(k => exp[k].ph); if (!ph.length) return { ...r0, bad: "other", cover: 0, fit: 0 };
+  const some = unread.some(Boolean), sub = some ? kept.map(k => exp[k]) : exp, r = some ? spGOP(L, sub) : r0, f = some ? spFit(L, sub) : f0;
+  const a = Math.min(1, Math.max(0, (f.n - 6) / 6)), sh = 1 + 0.25 * Math.max(0, 3 - f.n) /* từ 1–2 âm: số đo dao động nhiều hơn */, lo = G.w[0] * sh * (1 - a) + G.s[0] * a, hi = G.w[1] * sh * (1 - a) + G.s[1] * a, fit = Math.min(1, Math.max(0, (hi - f.dev) / (hi - lo))), cover = f.n / N;
+  /* Từ hoặc cụm ngắn: nói dài hơn hẳn mức cần thì là đọc nhiều lần hoặc nói thứ khác */
+  const long = N <= 8 && speech != null ? Math.min(1, Math.max(0, 1 - (speech - 0.45 - 0.16 * N) / 0.6)) : 1;
+  const words = exp.map((w, k) => unread[k] ? { ...r0.words[k], score: 0, phones: [], unread: true } : r.words[kept.indexOf(k)]);
+  const k = fit * long, out = { words, raw: r.score, score: Math.round((r.score || 0) * cover * k), cover, fit: k, dev: f.dev };
+  if (k < 1 && !(nw > 1)) words.forEach(w => { if (w.score != null) w.score = Math.round(w.score * k); });
+  if (long < 0.35) out.bad = "long"; else if (fit <= 0.02 || cover < 0.34) out.bad = "other";
+  return out;
+}
+const SP_BAD = { silent: "Không nghe thấy tiếng nói. Nói to, rõ và gần micro hơn nhé. Lần này không tính điểm.", noise: "Máy chỉ nghe thấy tiếng ồn, chưa nghe thấy giọng nói. Kiểm tra micro rồi thử lại. Lần này không tính điểm.",
+  other: "Tiếng thu được không khớp với phần cần đọc, nên máy không chấm. Nghe mẫu rồi đọc lại đúng cả câu nhé.", long: "Bạn nói dài hơn hẳn phần cần đọc. Chỉ đọc đúng một lần từ hoặc cụm này, rồi bấm Xong." };
+/* Âm thanh thô → đoạn có tiếng, hoặc ném lỗi nếu im lặng, chỉ có tiếng ồn */
+function spSpeechOnly(raw) {
+  const z = spPauses(raw); if (!z.speech || z.speech < 0.12) throw { vn: SP_BAD.silent, code: "silent" };
+  const a = spTrim(raw); if (spVoiced(a) < 0.04) throw { vn: SP_BAD.noise, code: "noise" }; return { a, z };
+}
 /* Chấm một câu/từ đọc theo mẫu */
 async function spCheckText(blob, text, say, which = "phx") {
   say?.("Đang nghe…");
-  const raw = await spDecode(blob), z = spPauses(raw);
-  if (!z.speech || z.speech < 0.15) throw { vn: "Không nghe thấy tiếng nói. Nói to, rõ và gần micro hơn nhé." };
-  const a = spTrim(raw), exp = await spExpected(text);
+  const { a, z } = spSpeechOnly(await spDecode(blob)), exp = await spExpected(text);
   if (!exp.some(x => x.ph)) throw { vn: "Chưa có phiên âm cho câu này." };
   say?.("Đang chấm từng âm…");
-  await spLoad(which); const r = spGOP(await spLogp(a, null, which), exp); r.dur = +(a.length / 16000).toFixed(1); r.level = z.level; return r;
+  await spLoad(which); const L = await spLogp(a, null, which), r = spStrict(L, exp, z.speech);
+  if (r.bad) throw { vn: SP_BAD[r.bad], code: r.bad };
+  spClipInfo(r, L, a); r.dur = +(a.length / 16000).toFixed(1); r.level = z.level; return r;
 }
+/* Gắn mốc giây của từng từ và âm thanh đã thu, để bấm nghe lại đúng từ bạn đọc */
+function spClipInfo(r, L, a) { r.a16 = a; for (const w of r.words) { const f = (w.phones || []).filter(x => x.fr); w.at = f.length ? [L.t[f[0].fr[0]], L.t[f[f.length - 1].fr[1]] + L.step] : null; } return r; }
 /* Lời khuyên tiếng Việt cho một âm sai */
 const PH_TIP = {
   "TH>S": "/θ/ đọc thành /s/: đặt đầu lưỡi giữa hai hàm răng rồi thổi hơi.", "TH>T": "/θ/ đọc thành /t/: lưỡi nằm giữa hai răng và thổi hơi liên tục, không bật như /t/.", "TH>F": "/θ/ đọc thành /f/: dùng đầu lưỡi, không dùng môi dưới.",

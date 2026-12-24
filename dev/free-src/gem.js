@@ -82,9 +82,9 @@ function gemPlayBlob(blob, rate = 1) {
 }
 (function () {
   const _say = spSay;
-  spSay = async function (text, rate) { const g = await gemClip("sp", spvKey(text)).catch(() => null); if (g) { const a = await gemPlayBlob(g, rate || 1).catch(() => null); if (a) return new Promise(r => { a.onended = () => r(); }); } return _say(text, rate); };
+  spSay = async function (text, rate) { const g = await gemClip("sp", spvKey(text)).catch(() => null); if (g) { const a = await gemPlayBlob(g, rate || 1).catch(() => null); if (a) return new Promise(r => { a.onended = () => r(); a.onpause = () => r(); }); } return _say(text, rate); };
   const _nd = ndPlay;
   ndPlay = async function (it, rate = 1) { const g = await gemClip("nd", it.id).catch(() => null); if (g) { const a = await gemPlayBlob(g, rate).catch(() => null); if (a) return a; } return _nd(it, rate); };
   const _gm = gmAudio;
-  gmAudio = async function (key, rate = 1) { const g = await gemClip("gm", key).catch(() => null); if (g) { const a = await gemPlayBlob(g, rate).catch(() => null); if (a) return new Promise(r => { a.onended = () => r(); }); } return _gm(key, rate); };
+  gmAudio = async function (key, rate = 1) { const g = await gemClip("gm", key).catch(() => null); if (g) { const a = await gemPlayBlob(g, rate).catch(() => null); if (a) return new Promise(r => { a.onended = () => r(); a.onpause = () => r(); }); } return _gm(key, rate); };
 })();

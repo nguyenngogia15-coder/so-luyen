@@ -52,7 +52,7 @@ async function roomRun() {
     beep(); R.step = "rec"; R.t0 = Date.now(); render();
     clearInterval(R.tick); R.tick = setInterval(() => { const el = document.getElementById("room-clock"); if (el) el.textContent = it.part === 2 ? mmss(Math.max(0, it.max - Math.floor((Date.now() - R.t0) / 1000))) : mmss(Math.floor((Date.now() - R.t0) / 1000)); }, 500);
     let blob = null;
-    try { blob = await autoRec({ maxSec: it.max, quietSec: it.part === 2 ? 6 : 2.5, idleSec: it.part === 2 ? 15 : 8 }); } catch (e) { R.err = e?.name === "NotAllowedError" ? "Bạn chưa cho phép dùng micro." : "Không ghi âm được: " + (e?.message || e); roomStop(); render(); return; }
+    try { blob = await autoRec({ maxSec: it.max, quietSec: it.part === 2 ? 9 : 4.5, idleSec: it.part === 2 ? 20 : 12 }); } catch (e) { R.err = e?.name === "NotAllowedError" ? "Bạn chưa cho phép dùng micro." : "Không ghi âm được: " + (e?.message || e); roomStop(); render(); return; }
     clearInterval(R.tick); if (R.stopped) return;
     if (it.part === 2) await spSayWait("Thank you.");
     R.pending++; const idx = i;
@@ -64,7 +64,7 @@ async function roomRun() {
 function roomView() {
   const R = UI.room, it = R.items[R.i];
   if (R.phase === "intro") return h("section", { class: "card stack", style: "gap:10px" }, h("h2", null, "Phòng thi giống thật"),
-    h("ul", { class: "gex" }, h("li", null, "Giám khảo đọc câu hỏi, chữ câu hỏi được ẩn như thi thật (bấm hiện được nếu nghe không ra)."), h("li", null, "Sau tiếng bíp là tới lượt bạn: máy tự ghi âm và tự dừng khi bạn ngừng nói khoảng 2,5 giây (Part 1, 3)."), h("li", null, "Part 2: đọc thẻ đề, 1 phút chuẩn bị (ghi chú được), rồi nói; tới 2 phút giám khảo tự dừng bạn."), h("li", null, `Gồm ${R.items.filter(x => x.part === 1).length} câu Part 1, 1 thẻ Part 2, ${R.items.filter(x => x.part === 3).length} câu Part 3, khoảng 12–14 phút. Xong mới chấm 1 lượt AI.`), h("li", null, "Nên đeo tai nghe có micro và ngồi chỗ yên tĩnh.")),
+    h("ul", { class: "gex" }, h("li", null, "Giám khảo đọc câu hỏi, chữ câu hỏi được ẩn như thi thật (bấm hiện được nếu nghe không ra)."), h("li", null, "Sau tiếng bíp là tới lượt bạn: máy tự ghi âm và tự dừng khi bạn ngừng nói khoảng 4,5 giây (Part 1, 3); nói xong sớm thì bấm “Xong câu này”."), h("li", null, "Part 2: đọc thẻ đề, 1 phút chuẩn bị (ghi chú được), rồi nói; tới 2 phút giám khảo tự dừng bạn."), h("li", null, `Gồm ${R.items.filter(x => x.part === 1).length} câu Part 1, 1 thẻ Part 2, ${R.items.filter(x => x.part === 3).length} câu Part 3, khoảng 12–14 phút. Xong mới chấm 1 lượt AI.`), h("li", null, "Nên đeo tai nghe có micro và ngồi chỗ yên tĩnh.")),
     spModelCard(["asr", "phx"]),
     h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", disabled: !spReady(["asr", "phx"]) || null, onclick: () => roomRun() }, "Bắt đầu thi"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { UI.room = null; render(); } }, "Thoát")));
   if (R.phase === "done") {
