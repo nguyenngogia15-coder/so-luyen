@@ -54,6 +54,7 @@ function coBuild() {
 }
 
 /* ----- Màn ôn ----- */
+const CO_VIEW = { g: (...a) => coG(...a), l: (...a) => coL(...a), e: (...a) => coE(...a), m: (...a) => coM(...a) };
 const CO_SK = { g: ["Ngữ pháp", "✍️"], l: ["Nghe", "🎧"], e: ["Phân biệt âm", "👂"], m: ["Phát âm", "🎤"] };
 function pageCoach() {
   const C = UI.co, back = h("a", { class: "btn btn-quiet", href: "#today", style: "align-self:flex-start" }, "‹ Hôm nay");
@@ -62,7 +63,7 @@ function pageCoach() {
     const d = coDue(), done = co().log[today()] || 0;
     return h("div", { class: "stack co-page", style: "gap:16px" }, back, h("div", { class: "stack page-banner", style: "gap:6px" }, h("span", { class: "eyebrow" }, "Ôn thông minh"), h("h1", null, d.n ? `${d.n} câu đến hạn hôm nay` : done ? "Hôm nay ôn xong rồi" : "Chưa có gì cần ôn"),
       h("p", { class: "muted", style: "margin:0;max-width:66ch" }, "Trộn các phần bạn đã học: ngữ pháp, câu nghe từng sót, âm hay nhầm. Câu nào nhớ thì lâu mới gặp lại (1, 3, 7, 16, 35 ngày), câu nào quên thì mai gặp lại.")),
-      d.n ? h("section", { class: "card stack", style: "gap:12px" }, h("div", { class: "row", style: "gap:8px" }, [["g", d.g], ["l", d.l], ["e", d.e], ["m", d.m]].filter(x => x[1]).map(([k, n]) => h("span", { class: "chip" }, `${CO_SK[k][1]} ${CO_SK[k][0]} ${n}`))), h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => { UI.co = { q: coBuild(), i: 0, ok: 0, first: {}, total: 0 }; UI.co.total = UI.co.q.length; render(); window.scrollTo(0, 0); } }, "Bắt đầu ôn"), h("span", { class: "small muted" }, `khoảng ${Math.max(2, Math.round(d.n * 0.45))} phút`)))
+      d.n ? h("section", { class: "card stack", style: "gap:12px" }, h("div", { class: "row", style: "gap:8px" }, Object.keys(CO_SK).map(k => [k, d[k]]).filter(x => x[1]).map(([k, n]) => h("span", { class: "chip" }, `${CO_SK[k][1]} ${CO_SK[k][0]} ${n}`))), h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => { UI.co = { q: coBuild(), i: 0, ok: 0, first: {}, total: 0 }; UI.co.total = UI.co.q.length; render(); window.scrollTo(0, 0); } }, "Bắt đầu ôn"), h("span", { class: "small muted" }, `khoảng ${Math.max(2, Math.round(d.n * 0.45))} phút`)))
         : h("p", { class: "empty" }, done ? "Quay lại vào ngày mai nhé." : "Qua vài bài ngữ pháp, nghe chép vài câu hoặc học bài phát âm, web sẽ tự xếp lịch ôn ở đây từ ngày hôm sau."),
       coWhy());
   }
@@ -71,11 +72,11 @@ function pageCoach() {
   const next = ok => { C.i++; if (!ok && !it.again) C.q.push(coAgain(it)); render(); window.scrollTo(0, 0); };
   /* Ghi kết quả lần đầu gặp; lần hỏi lại trong buổi không đổi lịch */
   const mark = ok => { if (it.done) return; it.done = true; it.ok = ok; if (!it.again) { if (ok) C.ok++; coSave(it, ok, C); } saveProfile(); };
-  const body = { g: coG, l: coL, e: coE, m: coM }[it.k](it, mark, next);
+  const body = CO_VIEW[it.k](it, mark, next);
   return h("div", { class: "stack co-page", style: "gap:14px" }, h("div", { class: "row", style: "justify-content:space-between" }, h("button", { class: "btn btn-quiet", type: "button", onclick: () => { alStop(); C.q.length = C.i; render(); } }, "× Dừng ở đây"), h("span", { class: "small muted" }, `Câu ${C.i + 1}/${C.q.length}`)),
     h("div", { class: "meter" }, h("i", { style: `width:${C.i / C.q.length * 100}%` })), h("section", { class: "card stack", style: "gap:12px" }, h("div", { class: "row", style: "justify-content:space-between" }, h("span", { class: "eyebrow" }, `${CO_SK[it.k][1]} ${CO_SK[it.k][0]}`), it.again ? h("span", { class: "chip warn" }, "Hỏi lại câu vừa sai") : null), body));
 }
-const coAgain = it => it.k === "g" ? { ...it, st: { ans: {}, checked: false }, again: true, done: false } : it.k === "e" ? { ...it, w: it.pair[Math.random() < 0.5 ? 0 : 1], v: null, played: false, picked: null, again: true, done: false } : { ...it, typed: null, res: null, again: true, done: false, played: false };
+let coAgain = it => it.k === "g" ? { ...it, st: { ans: {}, checked: false }, again: true, done: false } : it.k === "e" ? { ...it, w: it.pair[Math.random() < 0.5 ? 0 : 1], v: null, played: false, picked: null, again: true, done: false } : { ...it, typed: null, res: null, again: true, done: false, played: false };
 function coSave(it, ok, C) {
   const c = co(); XP_CAP.review ??= 40; award("review", ok ? 3 : 1);
   if (it.k === "g") { const s = c.g[it.l.id] ||= { b: 0 }; s.i = it.i; coStep(s, ok); addAct("review", 0.5); }
@@ -117,7 +118,7 @@ function coEnd(C, back) {
   const seen = C.q.filter(x => x.done && !x.again), by = {}; for (const x of seen) { const b = by[x.k] ||= [0, 0]; b[1]++; if (x.ok) b[0]++; } const wrong = seen.filter(x => !x.ok);
   return h("div", { class: "stack co-page", style: "gap:16px" }, back, h("section", { class: "card stack", style: "gap:12px" }, h("span", { class: "eyebrow" }, "Xong buổi ôn"), h("div", { class: "row", style: "gap:14px;align-items:baseline" }, h("span", { class: "band-big" }, `${C.ok}/${seen.length}`), h("span", { class: "muted" }, "nhớ ngay lần đầu")),
     h("div", { class: "row", style: "gap:8px" }, Object.entries(by).map(([k, [a, n]]) => h("span", { class: "chip " + (a === n ? "good" : a / n >= 0.5 ? "warn" : "bad") }, `${CO_SK[k][1]} ${CO_SK[k][0]} ${a}/${n}`))),
-    wrong.length ? h("div", { class: "stack", style: "gap:4px" }, h("b", null, "Mai gặp lại:"), h("ul", { class: "gex" }, wrong.map(x => h("li", null, x.k === "g" ? h("a", { href: "#lesson-" + x.l.id }, x.l.title) : x.k === "l" ? x.x.x : h("a", { href: "#pr-" + x.l.id }, `${x.l.t}${x.w ? " (" + x.w + ")" : ""}`))))) : seen.length ? h("p", { class: "note good", style: "margin:0" }, "Nhớ hết. Những câu này sẽ quay lại sau vài ngày nữa.") : null,
+    wrong.length ? h("div", { class: "stack", style: "gap:4px" }, h("b", null, "Mai gặp lại:"), h("ul", { class: "gex" }, wrong.map(x => h("li", null, x.k === "g" ? h("a", { href: "#lesson-" + x.l.id }, x.l.title) : x.k === "l" ? x.x.x : "fbcjs".includes(x.k) ? (x.x.ok?.[0] || x.x.en || x.x.ph || x.x.s) : h("a", { href: "#pr-" + x.l.id }, `${x.l.t}${x.w ? " (" + x.w + ")" : ""}`))))) : seen.length ? h("p", { class: "note good", style: "margin:0" }, "Nhớ hết. Những câu này sẽ quay lại sau vài ngày nữa.") : null,
     h("div", { class: "row" }, h("a", { class: "btn btn-primary", href: "#today", onclick: () => { UI.co = null; } }, "Về Hôm nay"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { UI.co = null; render(); } }, "Xem còn gì cần ôn"))));
 }
 const coWhy = () => h("details", { class: "card" }, h("summary", null, h("b", null, "Vì sao học kiểu này nhớ lâu hơn")), h("ul", { class: "gex", style: "margin-top:8px" },
