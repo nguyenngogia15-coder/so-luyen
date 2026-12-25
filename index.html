@@ -11967,10 +11967,10 @@ async function vrGate(ix) {
     render();
     setTimeout(() => { if (UI.vr.view?.r !== R || R.q[0] !== cur) return; R.q.shift(); if (o.ok) R.done++; else { const k = 2 + Math.floor(Math.random() * Math.max(1, R.q.length - 1)); R.q.splice(Math.min(k, R.q.length), 0, { ...cur, q: vrQ(cur.it, cur.data) }); } R.picked = null; render(); }, o.ok ? 600 : 1800);
   };
-  UI.keyH = e => { if (e.target.closest("input,textarea")) return; const n = +e.key; if (n >= 1 && n <= q.opts.length) choose(q.opts[n - 1]); };
+  UI.keyH = e => { if (e.target.closest("input,textarea")) return; const n = +e.key; if (q.live !== false && n >= 1 && n <= q.opts.length) choose(q.opts[n - 1]); };
   return h("div", { class: "stack", style: "gap:14px" }, head, h("div", { class: "meter" }, h("i", { style: `width:${R.done / Math.max(1, R.total) * 100}%` })),
     R.done === 0 && !R.miss && !R.picked ? h("p", { class: "note", style: "margin:0" }, `Ngày mới: ${R.total} câu trắc nghiệm trộn từ tất cả ${vrOldLessons().length} bài bạn đã qua (bài nào cũng có). Câu sai sẽ được trộn lại để làm tiếp, đúng hết mới xong cho cả hôm nay.`) : null,
-    h("section", { class: "card vr-q" }, q.ask, h("div", { class: "vr-opts" }, q.opts.map((o, k) => h("button", { type: "button", class: "vr-o" + (R.picked ? (o.ok ? " right" : o === R.picked ? " wrong" : "") : ""), disabled: R.picked || null, onclick: () => choose(o) }, h("span", { class: "vr-k" }, k + 1), o.t))),
+    h("section", { class: "card vr-q" }, q.ask, vrAsk(q, R.picked, choose),
       R.picked && !R.picked.ok ? h("p", { class: "note bad", style: "margin:0" }, `Đáp án: ${q.it.w} (${vrPos(q.it.p)}) = ${q.it.vi}. ${q.it.e[0][0]} Câu này sẽ quay lại sau.`) : null));
 }
 /* Bài i của phần: các mục từ */
@@ -12064,10 +12064,10 @@ function vrQ(it, pool, kind) {
   const ds = pickD(3), opts = vrShuf([it, ...ds]);
   kind ||= ["vi2w", "w2vi", "fill", "hear"][Math.floor(Math.random() * 4)];
   if (kind === "fill" && !vrMask(it.e[0][0], it.w).includes("•••")) kind = "vi2w";
-  if (kind === "w2vi") return { kind, it, ask: h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "small muted" }, "Chọn nghĩa đúng"), h("span", { class: "vr-qw" }, it.w), it.ipa ? h("span", { class: "muted" }, it.ipa) : null), opts: opts.map(o => ({ t: o.vi, ok: o === it })) };
-  if (kind === "fill") return { kind, it, ask: h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "small muted" }, "Chọn từ điền vào chỗ trống"), h("p", { class: "vr-qs" }, vrMask(it.e[0][0], it.w)), h("span", { class: "small muted" }, it.e[0][1])), opts: opts.map(o => ({ t: o.w, ok: o === it })) };
-  if (kind === "hear") return { kind, it, ask: h("div", { class: "stack", style: "gap:6px;align-items:center" }, h("span", { class: "small muted" }, "Nghe và chọn từ đúng"), h("button", { class: "btn btn-primary", type: "button", onclick: () => vrSay(it.w) }, "🔊 Nghe lại")), opts: opts.map(o => ({ t: o.w + " · " + o.vi, ok: o === it })), auto: true };
-  return { kind: "vi2w", it, ask: h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "small muted" }, "Chọn từ có nghĩa"), h("span", { class: "vr-qw", style: "font-size:1.6rem" }, it.vi), h("span", { class: "small muted" }, vrPos(it.p))), opts: opts.map(o => ({ t: o.w, ok: o === it })) };
+  if (kind === "w2vi") return { kind, it, ask: h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "small muted" }, "Từ này nghĩa là gì?"), h("span", { class: "vr-qw" }, it.w), it.ipa ? h("span", { class: "muted" }, it.ipa) : null), opts: opts.map(o => ({ t: o.vi, ok: o === it })) };
+  if (kind === "fill") return { kind, it, ask: h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "small muted" }, "Từ nào vào chỗ trống?"), h("p", { class: "vr-qs" }, vrMask(it.e[0][0], it.w)), h("span", { class: "small muted" }, it.e[0][1])), opts: opts.map(o => ({ t: o.w, ok: o === it })) };
+  if (kind === "hear") return { kind, it, ask: h("div", { class: "stack", style: "gap:6px;align-items:center" }, h("span", { class: "small muted" }, "Nghe xem là từ nào"), h("button", { class: "btn btn-primary", type: "button", onclick: () => vrSay(it.w) }, "🔊 Nghe lại")), opts: opts.map(o => ({ t: o.w + " · " + o.vi, ok: o === it })), auto: true };
+  return { kind: "vi2w", it, ask: h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "small muted" }, "Từ nào có nghĩa"), h("span", { class: "vr-qw", style: "font-size:1.6rem" }, it.vi), h("span", { class: "small muted" }, vrPos(it.p))), opts: opts.map(o => ({ t: o.w, ok: o === it })) };
 }
 function vrQuiz(part, data, items, v, head, back) {
   const Q = v.q ||= { round: 1, i: 0, list: vrShuf(items).map(it => vrQ(it, items.length >= 8 ? items : data)), picked: null };
@@ -12081,13 +12081,13 @@ function vrQuiz(part, data, items, v, head, back) {
   if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(q.it.w), 150); }
   const wrong = Q.picked && !Q.picked.ok;
   const choose = o => { if (Q.picked) return; Q.picked = o; if (!o.ok) vrRevAdd(part.id, q.it.w); if (o.ok) { setTimeout(() => { if (UI.vr.view !== v) return; Q.i++; Q.picked = null; render(); }, 650); } render(); };
-  UI.keyH = e => { if (e.target.closest("input,textarea")) return; const n = +e.key; if (n >= 1 && n <= q.opts.length) choose(q.opts[n - 1]); if (e.key === "Enter" && wrong) restart(); };
+  UI.keyH = e => { if (e.target.closest("input,textarea")) return; const n = +e.key; if (q.live !== false && n >= 1 && n <= q.opts.length) choose(q.opts[n - 1]); if (e.key === "Enter" && wrong) restart(); };
   const restart = () => { v.q = { round: Q.round + 1, i: 0, list: vrShuf(items).map(it => vrQ(it, items.length >= 8 ? items : data)), picked: null }; render(); };
   return h("div", { class: "stack", style: "gap:14px" }, head,
     h("div", { class: "row", style: "justify-content:space-between" }, h("span", { class: "small muted" }, `Câu ${Q.i + 1}/${Q.list.length}` + (Q.round > 1 ? ` · lượt ${Q.round}` : "")), h("span", { class: "small muted" }, "Sai 1 câu là làm lại từ đầu")),
     h("div", { class: "meter" }, h("i", { style: `width:${Q.i / Q.list.length * 100}%` })),
     h("section", { class: "card vr-q" }, q.ask,
-      h("div", { class: "vr-opts" }, q.opts.map((o, k) => h("button", { type: "button", class: "vr-o" + (Q.picked ? (o.ok ? " right" : o === Q.picked ? " wrong" : "") : ""), disabled: Q.picked || null, onclick: () => choose(o) }, h("span", { class: "vr-k" }, k + 1), o.t))),
+      vrAsk(q, Q.picked, choose),
       wrong ? h("div", { class: "note bad stack", style: "gap:6px" }, h("span", null, h("b", null, "Sai rồi. "), `Đáp án: ${q.it.w} (${vrPos(q.it.p)}) = ${q.it.vi}.`), h("span", { class: "small" }, q.it.e[0][0]), h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: restart }, "Làm lại từ đầu"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { UI.vr.view = { k: "cards", i: v.i }; render(); } }, "Xem lại thẻ"))) : null));
 }
 function vrDict(part, items, v, head, back) {
@@ -12139,7 +12139,7 @@ function vrExam(part, data, head, back) {
   if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(q.it.w), 150); }
   const choose = o => { if (E.picked) return; E.picked = o; if (o.ok) E.ok++; else vrRevAdd(part.id, q.it.w); render(); setTimeout(() => { if (UI.vr.view?.e === E && E.list[E.i] === q) next(); }, o.ok ? 500 : 1300); };
   return h("div", { class: "stack", style: "gap:14px" }, top, h("div", { class: "meter" }, h("i", { style: `width:${E.i / 30 * 100}%` })),
-    h("section", { class: "card vr-q" }, q.ask, h("div", { class: "vr-opts" }, q.opts.map((o, k) => h("button", { type: "button", class: "vr-o" + (E.picked ? (o.ok ? " right" : o === E.picked ? " wrong" : "") : ""), disabled: E.picked || null, onclick: () => choose(o) }, h("span", { class: "vr-k" }, k + 1), o.t)))));
+    h("section", { class: "card vr-q" }, q.ask, vrAsk(q, E.picked, choose)));
 }
 /* Phiên ôn từ hay sai: tối đa 20 từ đến hạn, câu hỏi như bài tập nhưng sai không phải làm lại */
 async function vrReview(ix) {
@@ -12162,9 +12162,9 @@ async function vrReview(ix) {
     if (r) { if (o.ok) { r.n++; if (r.n >= VR_IV.length) delete vrRev()[cur.k]; else r.due = addDays(today(), VR_IV[r.n]); R.ok++; } else { r.n = 0; r.due = addDays(today(), 1); } saveProfile(); }
     render(); setTimeout(() => { if (UI.vr.view?.r === R && R.list[R.i] === cur) { R.i++; R.picked = null; render(); } }, o.ok ? 600 : 1800);
   };
-  UI.keyH = e => { if (e.target.closest("input,textarea")) return; const n = +e.key; if (n >= 1 && n <= q.opts.length) choose(q.opts[n - 1]); };
+  UI.keyH = e => { if (e.target.closest("input,textarea")) return; const n = +e.key; if (q.live !== false && n >= 1 && n <= q.opts.length) choose(q.opts[n - 1]); };
   return h("div", { class: "stack", style: "gap:14px" }, head, h("div", { class: "meter" }, h("i", { style: `width:${R.i / R.list.length * 100}%` })),
-    h("section", { class: "card vr-q" }, q.ask, h("div", { class: "vr-opts" }, q.opts.map((o, k) => h("button", { type: "button", class: "vr-o" + (R.picked ? (o.ok ? " right" : o === R.picked ? " wrong" : "") : ""), disabled: R.picked || null, onclick: () => choose(o) }, h("span", { class: "vr-k" }, k + 1), o.t))),
+    h("section", { class: "card vr-q" }, q.ask, vrAsk(q, R.picked, choose),
       R.picked && !R.picked.ok ? h("p", { class: "note bad", style: "margin:0" }, `Đáp án: ${q.it.w} (${vrPos(q.it.p)}) = ${q.it.vi}. ${q.it.e[0][0]}`) : null));
 }
 
@@ -18535,7 +18535,7 @@ function coEnd(C, back) {
   const seen = C.q.filter(x => x.done && !x.again), by = {}; for (const x of seen) { const b = by[x.k] ||= [0, 0]; b[1]++; if (x.ok) b[0]++; } const wrong = seen.filter(x => !x.ok);
   return h("div", { class: "stack co-page", style: "gap:16px" }, back, h("section", { class: "card stack", style: "gap:12px" }, h("span", { class: "eyebrow" }, "Xong buổi ôn"), h("div", { class: "row", style: "gap:14px;align-items:baseline" }, h("span", { class: "band-big" }, `${C.ok}/${seen.length}`), h("span", { class: "muted" }, "nhớ ngay lần đầu")),
     h("div", { class: "row", style: "gap:8px" }, Object.entries(by).map(([k, [a, n]]) => h("span", { class: "chip " + (a === n ? "good" : a / n >= 0.5 ? "warn" : "bad") }, `${CO_SK[k][1]} ${CO_SK[k][0]} ${a}/${n}`))),
-    wrong.length ? h("div", { class: "stack", style: "gap:4px" }, h("b", null, "Mai gặp lại:"), h("ul", { class: "gex" }, wrong.map(x => h("li", null, x.k === "g" ? h("a", { href: "#lesson-" + x.l.id }, x.l.title) : x.k === "l" ? x.x.x : "fbcjs".includes(x.k) ? (x.x.ok?.[0] || x.x.en || x.x.ph || x.x.s) : h("a", { href: "#pr-" + x.l.id }, `${x.l.t}${x.w ? " (" + x.w + ")" : ""}`))))) : seen.length ? h("p", { class: "note good", style: "margin:0" }, "Nhớ hết. Những câu này sẽ quay lại sau vài ngày nữa.") : null,
+    wrong.length ? h("div", { class: "stack", style: "gap:4px" }, h("b", null, "Mai gặp lại:"), h("ul", { class: "gex" }, wrong.map(x => h("li", null, x.k === "g" ? h("a", { href: "#lesson-" + x.l.id }, x.l.title) : x.k === "l" ? x.x.x : x.k === "z" ? "Đọc Linear: " + LN_LAB[x.kd].t.toLowerCase() : "fbcjs".includes(x.k) ? (x.x.ok?.[0] || x.x.en || x.x.ph || x.x.s) : h("a", { href: "#pr-" + x.l.id }, `${x.l.t}${x.w ? " (" + x.w + ")" : ""}`))))) : seen.length ? h("p", { class: "note good", style: "margin:0" }, "Nhớ hết. Những câu này sẽ quay lại sau vài ngày nữa.") : null,
     h("div", { class: "row" }, h("a", { class: "btn btn-primary", href: "#today", onclick: () => { UI.co = null; } }, "Về Hôm nay"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { UI.co = null; render(); } }, "Xem còn gì cần ôn"))));
 }
 const coWhy = () => h("details", { class: "card" }, h("summary", null, h("b", null, "Vì sao học kiểu này nhớ lâu hơn")), h("ul", { class: "gex", style: "margin-top:8px" },
@@ -18954,7 +18954,7 @@ function rbMerge() {
   for (const b of RB) { const i = READS.findIndex(r => r.id === b.id), base = { ...b, source: "sample", created: 0 }; if (i < 0) READS.push({ ...base, attempts: [] }); else if (READS[i].v !== RB_V) READS[i] = { ...base, attempts: READS[i].attempts || [], v: RB_V }; }
 }
 const RB_V = 1;
-const rdSents = t => (String(t).match(/[^.!?]+(?:[.!?]+['"’”)]*|$)/g) || [t]).reduce((a, x) => { /* đừng cắt ở chữ viết tắt hoặc số thập phân */ if (a.length && (/(?:\b(?:Mr|Mrs|Dr|St|vs|etc)|\b[A-Z]|\d)\.$/.test(a[a.length - 1]) && !/^\s+[A-Z][a-z]+ /.test(x) || /^\d/.test(x))) a[a.length - 1] += x; else a.push(x); return a; }, []).map(x => x.trim()).filter(Boolean);
+const rdSents = t => (String(t).match(/[^.!?]+(?:[.!?]+['"’”)]*|$)/g) || [t]).reduce((a, x) => { /* đừng cắt ở chữ viết tắt, tên viết tắt (J. Bristol), số thập phân hoặc câu hỏi nằm giữa câu */ if (a.length && (/\b(?:Mr|Mrs|Dr|St|vs|etc|[A-Z])\.$/.test(a[a.length - 1]) || /^\d/.test(x) || /^\s+[a-z]/.test(x))) a[a.length - 1] += x; else a.push(x); return a; }, []).map(x => x.trim()).filter(Boolean);
 /* Chia câu thành cụm có nghĩa 2–6 từ: ngắt ở dấu câu và trước giới từ, liên từ, đại từ quan hệ */
 const RD_BRK = new Set("and but or because although though while whereas when if that which who whose where after before since until unless with without in on at for from to by of as than into over during between through about under".split(" "));
 function rdChunks(text) { const out = []; let cur = []; const W = String(text).trim().split(/\s+/); W.forEach((w, i) => { const k = w.toLowerCase().replace(/[^a-z']/g, ""); if (cur.length >= 3 && RD_BRK.has(k) && k !== "of" || cur.length >= 6) { out.push(cur.join(" ")); cur = []; } cur.push(w); if (/[,;:.!?]['"’”)]*$/.test(w) && cur.length >= 2) { out.push(cur.join(" ")); cur = []; } }); if (cur.length) { if (cur.length === 1 && out.length) out[out.length - 1] += " " + cur[0]; else out.push(cur.join(" ")); } return out; }
@@ -19253,6 +19253,654 @@ function skDue(t = today()) {
 main:has(.coll-on) .v-hero,main:has(.coll-on) a.card[href="#errors"]{display:none!important}
 @media (max-width:819px){.rd-ctl{top:62px}body.has-pen #main{padding-bottom:172px!important}}
 .sk-slot{min-height:52px;border:1.5px dashed var(--line,#bbb);padding:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}`));
+})();
+
+/* ===== Bản đồ đọc cho 8 bài trong kho, theo hướng Linearthinking (rút gọn câu → nối câu → ý chính → so với câu hỏi).
+   Nội dung tự soạn cho bài đọc của web này. Mỗi dòng: khung câu (cắt từ câu gốc, ngăn bằng " / ") | quan hệ với câu trước (đầu tiên là hợp nhất, sau dấu "," là chấp nhận được) | nghĩa gọn
+   D nói rõ hơn · V ví dụ · R lý do · K kết quả · C trái chiều · A thêm ý ngang hàng.  m = [ý chính, nghĩa, ý quá hẹp, ý sai] ===== */
+const LN = {
+rb1: [
+{ s: `the centre of a large city / can be / warmer than the countryside||Trung tâm thành phố có thể nóng hơn vùng quê
+Scientists call this / the urban heat island effect|D|Gọi là đảo nhiệt đô thị
+It is not caused mainly by the weather / but by the way cities are built|R,D,C|Nguyên nhân là cách xây thành phố, không phải thời tiết
+Roads, car parks and dark roofs / absorb sunlight / slowly give the heat back|R,V,D|Đường, bãi xe, mái tối màu hút nắng rồi nhả nhiệt`, m: ["Why cities are hotter than the countryside", "Vì sao thành phố nóng hơn vùng quê", "How roofs take in sunlight", "How the weather makes cities hot"] },
+{ s: `Other features of city life / make the problem worse||Những thứ khác trong thành phố làm nóng thêm
+Tall buildings / block the wind / trap warm air|V,D,R|Nhà cao chắn gió, giữ khí nóng
+Cars, factories and air conditioners / release heat|A,V|Xe, nhà máy, máy lạnh toả nhiệt
+Air conditioning is a particular difficulty / it pushes hot air into the street|D,V|Máy lạnh đẩy hơi nóng ra đường`, m: ["Things in city life that add to the heat", "Những thứ trong thành phố làm nóng thêm", "The harm done by air conditioning", "Ways to make city air cleaner"] },
+{ s: `The effects / are serious||Hậu quả nghiêm trọng
+High night-time temperatures / prevent the body from recovering|V,D|Đêm nóng khiến cơ thể không hồi lại được
+Energy use / rises|A,V|Tốn điện hơn
+In poorer districts / residents may suffer most|A,D|Khu nghèo chịu nặng nhất`, m: ["The harm that city heat does to people", "Tác hại của nóng đô thị với con người", "Why old people sleep badly", "How cities have reduced their energy use"] },
+{ s: `Trees / are among the cheapest answers||Cây là một cách giải quyết rẻ
+They provide shade / they also cool the air|R,D|Vì cho bóng mát và làm mát không khí
+However / a newly planted tree needs years to grow / many young trees in cities die|C|Nhưng cây mới lâu lớn và hay chết
+caring for the trees a city already has / is as important as planting new ones|K|Nên chăm cây cũ quan trọng như trồng mới`, m: ["Trees help, but old ones need care too", "Cây giúp làm mát, nhưng phải chăm cả cây đang có", "Why young trees die in cities", "New trees solve the problem quickly"] },
+{ s: `Roofs / offer another chance||Mái nhà là một cách nữa
+A roof painted white / reflects much of the sunlight|V,D|Mái trắng phản lại nắng
+Green roofs / are more expensive / they hold rainwater and provide a home for insects and birds|C,A,V|Mái cây đắt hơn nhưng giữ nước, có chỗ cho côn trùng và chim
+Some cities / require new large buildings to have one or the other|K,D|Vài thành phố bắt nhà lớn mới phải có một trong hai`, m: ["Two kinds of roof that can cool a city", "Hai kiểu mái giúp làm mát thành phố", "The high price of green roofs", "Why dark roofs are still popular"] }],
+rb2: [
+{ s: `Tea is so closely linked with Britain / that many people forget how recently it arrived||Trà gắn với Anh tới mức người ta quên nó mới tới gần đây
+The Chinese had been drinking it / before the first cups were sold in London|D,R|Người Trung Quốc uống từ lâu trước khi London bán
+The coffee houses of the capital / offered tea as an unusual foreign drink|D|Quán cà phê bán trà như đồ uống lạ`, m: ["Tea came to Britain late, as something strange", "Trà tới Anh muộn và lúc đầu là thứ lạ", "Tea used as a medicine", "Britain gave tea to the rest of the world"] },
+{ s: `only the rich / could afford it||Lúc đầu chỉ nhà giàu mua nổi
+Tea came by ship from China / the government placed a heavy tax on it|R|Vì chở xa và thuế nặng
+Families / kept their tea in locked boxes|K,V,D|Nên trà bị khoá trong hộp
+Used leaves / were sometimes dried and sold again|A,D,K,V|Bã trà được phơi bán lại`, m: ["Tea was a costly luxury at first", "Lúc đầu trà là hàng xa xỉ", "Who kept the key to the tea box", "Tea was cheap because of low taxes"] },
+{ s: `High taxes had another result / smuggling||Thuế cao còn sinh ra buôn lậu
+large quantities of tea / were entering Britain secretly|D,V|Rất nhiều trà vào lậu
+Smuggled tea was cheaper / but buyers could not be sure what was in it|D,A,C|Trà lậu rẻ nhưng không rõ trong có gì`, m: ["Taxes led to smuggled and impure tea", "Thuế cao sinh ra trà lậu và trà trộn", "Leaves of other plants in tea", "The government ended smuggling with police"] },
+{ s: `Everything changed in 1784 / the government cut the tax||1784 giảm thuế, mọi thứ đổi
+Smuggling stopped being profitable / legal sales rose|K|Buôn lậu hết lời, trà hợp pháp bán chạy
+tea had become the everyday drink of ordinary workers|K,D|Trà thành đồ uống hằng ngày của công nhân
+Factory owners approved / tea, unlike beer, kept their workers awake and sober|A,D|Chủ xưởng ủng hộ vì công nhân tỉnh táo`, m: ["A tax cut made tea a drink for everyone", "Giảm thuế khiến trà thành đồ uống của mọi người", "Why factory owners disliked beer", "Workers stopped drinking tea after 1784"] },
+{ s: `the British / began to grow tea in India and later in Ceylon||Anh tự trồng trà ở Ấn Độ và Ceylon
+Fast sailing ships / raced to bring the new season's tea to London|A,D|Tàu buồm nhanh đua chở trà
+The arrival of steamships and the opening of the Suez Canal / ended the age of the clippers / but by then the British habit of drinking tea was firmly established|C,K,D|Tàu hơi nước chấm dứt tàu buồm, nhưng thói quen uống trà đã vững`, m: ["Britain found new sources and faster transport for tea", "Anh có nguồn trà mới và cách chở nhanh hơn", "Newspaper reports about ship races", "Britain depended on China more than ever"] }],
+rb3: [
+{ s: `Hermann Ebbinghaus / carried out one of the most patient experiments / he did it on himself||Ebbinghaus làm một thí nghiệm rất kiên nhẫn trên chính mình
+He learned long lists of meaningless syllables / then tested how much he could recall|D|Học các âm vô nghĩa rồi thử xem nhớ bao nhiêu
+the syllables had no meaning / they could not be connected with anything he already knew|R|Vì vô nghĩa nên không dính với kiến thức cũ`, m: ["How Ebbinghaus studied his own memory", "Ebbinghaus nghiên cứu trí nhớ của mình thế nào", "The meaning of 'WID' and 'ZOF'", "Why experiments on oneself fail"] },
+{ s: `The pattern he found / is now called the forgetting curve||Quy luật tìm được gọi là đường quên
+Memory falls steeply in the first hours / then more slowly|D|Quên nhanh lúc đầu rồi chậm lại
+Ebbinghaus also noticed something more encouraging|A,C|Ông còn thấy một điều đáng mừng
+he spread his repetitions over several days / he needed far fewer of them|D|Rải ra nhiều ngày thì cần ít lần hơn
+This spacing effect / has since been confirmed in hundreds of studies|D,A|Hiệu ứng này đã được xác nhận nhiều lần`, m: ["We forget fast, but spacing helps", "Ta quên nhanh, nhưng giãn cách giúp nhớ", "Surgical skills and foreign words", "Studying in one long session works best"] },
+{ s: `Spacing / is not the only technique that works||Giãn cách không phải cách duy nhất
+Roediger and Jeffrey Karpicke / asked students to read short texts|V,D|Hai nhà nghiên cứu cho sinh viên đọc bài ngắn
+Some then read the texts again / others tried to write down what they remembered|D|Nhóm đọc lại, nhóm tự nhớ viết ra
+those who had reread the texts / did slightly better|D,K|Sau 5 phút nhóm đọc lại nhỉnh hơn
+the result was reversed / the students who had tested themselves remembered considerably more|C|Một tuần sau thì ngược lại
+The effort of pulling information out of memory / makes it easier to find next time|R,K|Vì cố nhớ ra khiến lần sau dễ nhớ`, m: ["Testing yourself makes memory last", "Tự kiểm tra giúp nhớ lâu", "What happened after five minutes", "Rereading is better in the long run"] },
+{ s: `why do so few students use them||Vì sao ít người dùng?
+The answer lies partly in how learning feels|R,D|Vì cảm giác khi học
+Rereading a chapter is smooth and comfortable / the growing familiarity of the words is easily mistaken for knowledge|D,V,R|Đọc lại dễ chịu, thấy quen nên tưởng đã biết
+Testing oneself / is uncomfortable / it reveals gaps|C|Tự kiểm tra khó chịu vì lộ lỗ hổng
+the students who had only reread the material / were actually more confident|V|Nhóm đọc lại còn tự tin hơn
+Robert Bjork / uses the phrase 'desirable difficulties'|D,A|Bjork gọi là "khó khăn đáng có"`, m: ["Good methods are avoided because they feel hard", "Cách học tốt bị né vì thấy khó chịu", "A phrase invented by Robert Bjork", "Students know which method is best"] },
+{ s: `None of this means / that every difficulty is useful||Không phải khó nào cũng có ích
+A text full of unknown words, or a test so hard that nothing can be recalled / wastes time|V,R|Bài quá khó thì chỉ phí giờ
+memory is not the same as understanding|A|Nhớ không phải là hiểu
+study in short sessions / close the book and try to recall / do not trust the feeling that you already know something|K,D|Lời khuyên: học ngắn, tự nhớ lại, đừng tin cảm giác`, m: ["Limits of these methods, and practical advice", "Giới hạn của các cách này và lời khuyên", "Texts with too many unknown words", "The harder the study, the better"] }],
+rb4: [
+{ s: `the age of a tree / can be found by counting the rings||Đếm vòng thì biết tuổi cây
+Each year / a tree adds a layer of pale, fast-growing wood in spring and a thinner layer of dark wood|D,R|Mỗi năm thêm một lớp nhạt và một lớp sẫm
+Together / they form one ring|D,K|Hai lớp thành một vòng
+the rings are also a diary of the conditions / this diary can be used to date objects made of wood|A,C|Vòng cây còn là nhật ký khí hậu, dùng để định tuổi đồ gỗ`, m: ["Tree rings record more than a tree's age", "Vòng cây cho biết nhiều hơn tuổi cây", "The colour of wood in spring", "Tree rings cannot tell us about the past"] },
+{ s: `The method / was developed / by Andrew Ellicott Douglass||Douglass phát triển phương pháp
+he wanted to know whether changes in the activity of the sun affected the Earth's climate|D,R|Ông muốn biết mặt trời có ảnh hưởng khí hậu không
+No weather records there went back far enough / so he turned to trees|R,K,D|Không có số liệu cũ nên dùng cây
+a wet year produces a wide ring / a drought produces a narrow one / the same sequence of wide and narrow rings appeared in trees many kilometres apart|D,K|Năm ướt vòng rộng, năm hạn vòng hẹp, cây ở xa nhau vẫn giống`, m: ["An astronomer discovers matching ring patterns", "Một nhà thiên văn tìm ra kiểu vòng trùng nhau", "The lack of old weather records", "A botanist's lifelong study of forests"] },
+{ s: `This discovery / made it possible to go further back than the life of any single tree||Nhờ đó đi xa hơn tuổi một cây
+the outer rings of an old beam match the inner rings of a living tree / the two sequences can be joined|D,R|Ghép vòng của xà cũ với cây sống
+Douglass had built a continuous record / long enough to give exact dates to the ruins|K,V|1929 có chuỗi đủ dài để định tuổi phế tích`, m: ["Joining ring records to date ancient places", "Nối các chuỗi vòng để định tuổi nơi cổ xưa", "How old beams were cut", "Archaeologists dated the villages without trees"] },
+{ s: `The technique / has since been applied far beyond archaeology||Phương pháp được dùng rộng hơn khảo cổ
+Art historians / use it to examine paintings on wooden panels|V|Xem tranh vẽ trên gỗ
+Climate scientists / use the rings to reconstruct rainfall and temperature|A,V|Dựng lại mưa và nhiệt độ xưa
+Tree rings / have even been used to correct radiocarbon dating|A,V|Hiệu chỉnh cách đo carbon`, m: ["The many uses of tree-ring dating", "Nhiều ứng dụng của cách định tuổi này", "How to recognise a false painting", "Why archaeologists stopped using rings"] },
+{ s: `There are, however, limits||Nhưng có giới hạn
+In tropical forests / many trees form no clear rings|V,R|Cây nhiệt đới không có vòng rõ
+A date also refers to the growth of the tree, not to the use of the wood|A,V|Ngày là của cây, không phải lúc dùng gỗ
+a sequence is reliable only within a region that shares the same climate|A,V|Mỗi chuỗi chỉ đúng trong một vùng khí hậu`, m: ["Three limits of the method", "Ba giới hạn của phương pháp", "Oak trees in Irish bogs", "The method works everywhere in the world"] }],
+rb5: [
+{ s: `The dome of the Pantheon / was completed around 1,900 years ago / is still the largest dome||Mái Pantheon 1.900 năm vẫn lớn nhất loại của nó
+Roman harbour walls / have stood in sea water for two thousand years|A,V|Tường cảng đứng trong nước biển 2.000 năm
+Modern concrete / is often designed to last between fifty and a hundred years|C|Bê tông hiện đại chỉ 50–100 năm
+engineers have wondered / what the Romans knew that we do not|K,D|Nên kỹ sư tự hỏi người La Mã biết gì`, m: ["Roman concrete lasts far longer than ours", "Bê tông La Mã bền hơn hẳn bê tông nay", "The size of the Pantheon's dome", "Modern concrete is stronger in the sea"] },
+{ s: `Part of the answer / has been clear for centuries||Một phần câu trả lời đã rõ từ lâu
+Builders / mixed lime with volcanic ash|D|Trộn vôi với tro núi lửa
+The ash reacts chemically with the lime / to form a strong material that sets even under water|K,R,D|Hai thứ phản ứng thành vật liệu cứng cả dưới nước
+The Romans / exported this ash all over the Mediterranean|D,A,K|Họ chở tro đi khắp nơi`, m: ["Volcanic ash was a key ingredient", "Tro núi lửa là thành phần then chốt", "Trade around the Bay of Naples", "The recipe was lost for ever"] },
+{ s: `Sea water / seems to have helped the Roman kind||Nước biển lại giúp bê tông La Mã
+sea water passing through the concrete / had dissolved some of the ash / allowed new minerals to grow in the gaps|R,D|Nước biển hoà tan tro, khoáng mới mọc
+These interlocking crystals / appear to have made the material stronger|K|Tinh thể khiến nó chắc hơn`, m: ["Sea water made Roman concrete stronger", "Nước biển làm bê tông La Mã chắc hơn", "Drilling samples from old harbours", "Sea water slowly destroyed Roman harbours"] },
+{ s: `A study published in 2023 / suggested a further explanation||Nghiên cứu 2023 thêm một lời giải thích
+Roman concrete contains small white lumps of lime / which had usually been dismissed as evidence of careless mixing|D|Các cục vôi trắng từng bị coi là trộn ẩu
+The researchers argued instead / that the lumps resulted from mixing the ingredients at high temperatures / they give the concrete the ability to repair itself|C|Thật ra do trộn nóng, giúp bê tông tự vá
+a crack forms and water enters / the lime dissolves and then hardens again|D,R|Nứt, nước vào, vôi tan rồi cứng lại
+the team made new concrete by the same method / the cracks had closed|V,D,A|Làm thử: vết nứt tự kín`, m: ["Lime lumps let the concrete heal itself", "Cục vôi giúp bê tông tự vá", "An experiment that lasted two weeks", "The lumps prove that builders were careless"] },
+{ s: `It would be wrong to conclude / that we should simply copy the Romans||Không nên chép y nguyên người La Mã
+Their concrete gained strength slowly / without steel it could not be used for a long bridge or a tall tower|R|Vì cứng chậm, không làm được cầu dài tháp cao
+The buildings we admire / are also the ones that survived|A,R|Ta chỉ thấy những cái còn sót lại
+What makes the research important / is the environment|C,D,A|Điều quan trọng là môi trường
+Producing cement is responsible for around eight per cent of the world's carbon dioxide emissions / concrete that lasted even twice as long would not have to be replaced so often|R|Vì xi măng thải nhiều CO₂, bền hơn thì đỡ thay`, m: ["Not a model to copy, but useful for the environment", "Không nên chép y, nhưng có ích cho môi trường", "Why tall towers need steel", "We should build exactly as the Romans did"] }],
+rb6: [
+{ s: `A placebo / is a treatment with no active ingredient||Giả dược là cách chữa không có hoạt chất
+such treatments can make patients feel better / has been known for centuries / few doctors regarded the fact as anything more than a curiosity|D,C|Biết từ lâu nhưng ít bác sĩ coi trọng
+The turning point is often said to have been a paper of 1955 / Henry Beecher claimed that about a third of patients were satisfactorily relieved by a placebo|C,D,K|Bước ngoặt là bài báo 1955 của Beecher`, m: ["What placebos are and when doctors took notice", "Giả dược là gì và khi nào được chú ý", "Surgery in which nothing is done", "Doctors have always respected placebos"] },
+{ s: `Beecher's paper / helped to establish the placebo-controlled trial||Bài báo giúp hình thành thử nghiệm có giả dược
+Its central figure / has not aged well|C|Nhưng con số chính nay không còn đáng tin
+many of the patients in the studies he reviewed / would have improved anyway|R|Vì nhiều người đằng nào cũng khỏi
+Most illnesses come and go / some improvement is likely whatever is done|R,D|Bệnh lên xuống, tự đỡ là thường
+one must compare it / with no treatment at all|K|Nên phải so với nhóm không chữa gì`, m: ["Beecher's paper mattered, but its figure was wrong", "Bài của Beecher quan trọng nhưng con số không chuẩn", "Why people visit a doctor", "Later studies confirmed Beecher's figure"] },
+{ s: `the results / have been mixed but revealing||Kết quả lẫn lộn nhưng đáng chú ý
+Placebos / have little influence on conditions that can be measured objectively|D,V|Ít tác dụng với thứ đo được
+Their effects are clearest / where the patient's own experience is the thing being treated|C,D|Rõ nhất ở thứ do bệnh nhân cảm nhận
+In the case of pain / something physical is taking place|V,D|Với đau, có thay đổi thật trong cơ thể
+a drug that blocks the body's natural painkillers / the relief produced by a placebo is reduced|R,D,V|Vì chặn chất giảm đau tự nhiên thì tác dụng giảm`, m: ["What placebos can and cannot affect", "Giả dược tác động được gì và không được gì", "Measuring the size of a tumour", "Placebos can cure any disease"] },
+{ s: `The details of the treatment / matter too||Chi tiết cách chữa cũng quan trọng
+Injections / work better than pills / a pill believed to be expensive better than one thought to be cheap|V,D|Tiêm hơn uống, thuốc tưởng đắt hơn thuốc rẻ
+The manner of the person providing the treatment / may be the most important factor|A,D|Thái độ người chữa có thể quan trọng nhất
+negative expectations can do harm|C|Ngược lại, lo sợ có thể gây hại`, m: ["How treatment is given changes its effect", "Cách chữa làm thay đổi tác dụng", "Side effects of sugar pills", "Cheap pills work as well as expensive ones"] },
+{ s: `doctors have been reluctant to prescribe placebos / doing so appeared to require deception||Bác sĩ ngại dùng vì tưởng phải nói dối
+a team led by Ted Kaptchuk / tested this assumption|K,C,D|Nhóm Kaptchuk kiểm tra điều đó
+Patients with irritable bowel syndrome / were told that they contained no medicine|D|Bệnh nhân được nói rõ thuốc không có gì
+they reported significantly greater improvement|C|Vậy mà vẫn đỡ hơn
+The trial was small and lasted only three weeks / sceptics have questioned what exactly was being measured|C|Nhưng thử nghiệm nhỏ, còn bị nghi ngờ
+It nevertheless raised the possibility / that the ritual of treatment has some value of its own|C,K|Dù vậy gợi ra: nghi thức chữa bệnh có giá trị riêng`, m: ["Placebos may work even without lying", "Giả dược có thể có tác dụng dù không nói dối", "A bottle with a clear label", "Deception is necessary for a placebo to work"] },
+{ s: `It would be a mistake / to draw the conclusion that illness is 'all in the mind'||Đừng kết luận bệnh là do tưởng tượng
+A more reasonable lesson is / that every real treatment comes wrapped in a set of expectations|C|Bài học hợp lý hơn: mọi cách chữa đều kèm kỳ vọng
+A doctor who listens, explains and appears confident / is not merely being polite|V,K,D|Bác sĩ biết lắng nghe không chỉ là lịch sự`, m: ["The real lesson: how care is given matters", "Bài học thật: cách chăm sóc cũng là một phần của chữa bệnh", "Why doctors should be polite", "Placebos should replace medicine"] }],
+rb7: [
+{ s: `Modern organisations / are fond of numbers||Các tổ chức thích con số
+Schools are judged by examination results|V|Trường bị xét theo điểm thi
+The attraction / is obvious|R,D|Sức hút thì rõ
+Numbers look objective / they allow comparisons to be made quickly / they protect managers|R,D|Vì trông khách quan, so nhanh, che chắn cho quản lý
+the numbers have a way of improving / without anything else improving|C|Nhưng số đẹp lên mà thực tế không đổi`, m: ["Numbers are attractive but can mislead", "Con số hấp dẫn nhưng có thể đánh lừa", "How scientists' papers are counted", "Numbers always show real progress"] },
+{ s: `Charles Goodhart / identified the problem / when a measure becomes a target, it ceases to be a good measure||Goodhart: thước đo thành mục tiêu thì hết là thước đo tốt
+The reason / is not hard to see|R,D|Lý do dễ hiểu
+An indicator is useful / because it is linked with something we care about|R,D|Chỉ số có ích vì gắn với điều ta quan tâm
+people are rewarded for the indicator itself / they find ways of raising it that break the link|C,K,R|Khi thưởng cho chính chỉ số, người ta phá mối gắn đó`, m: ["Why a target stops being a good measure", "Vì sao mục tiêu thì không còn là thước đo tốt", "British monetary policy in 1975", "Rewards make measures more accurate"] },
+{ s: `Examples / are easily found||Ví dụ thì nhiều
+ambulance services were told to reach emergencies within a fixed number of minutes / some were found to have adjusted the recorded times|V|Xe cứu thương sửa giờ
+Teachers whose pay depends on test scores / may spend months practising the format of the test|A,V|Giáo viên luyện dạng đề
+A popular story / tells of a colonial government that paid for dead cobras / there is little evidence that it ever happened|A,V|Chuyện rắn hổ mang, có thể không thật`, m: ["Cases in which people raised the number only", "Những vụ chỉ làm đẹp con số", "Snakes under a colonial government", "Targets that improved public services"] },
+{ s: `Not all of this behaviour / is dishonest||Không phải tất cả đều gian dối
+Much of it / consists of sensible people responding to the signals they are given|R,D|Người ta chỉ phản ứng theo tín hiệu
+A surgeon who avoids the most difficult cases / is not falsifying anything|V|Bác sĩ né ca khó không làm giả gì
+The harm is done / to the patients who are quietly turned away|C,K,D|Nhưng bệnh nhân bị từ chối chịu thiệt
+this kind of distortion / is far more serious than the occasional scandal|K,D|Kiểu méo mó này nặng hơn các vụ bê bối`, m: ["Honest behaviour can do hidden harm", "Hành vi không gian dối vẫn gây hại ngầm", "One surgeon's published score", "Invented figures are the worst problem"] },
+{ s: `What / should be done||Vậy nên làm gì?
+Some critics argue / that measurement should be abandoned|D|Có người muốn bỏ đo lường
+I find this unconvincing|C|Tôi không đồng ý
+Before results were published / poor hospitals could remain poor for years|R|Vì trước kia bệnh viện kém không ai biết
+The fault lies not in measuring / but in attaching large rewards and punishments to a single figure|K,D|Lỗi là gắn thưởng phạt vào một con số`, m: ["Measuring is not the fault; big rewards are", "Đo không sai, sai ở thưởng phạt theo một số", "Poor hospitals in the past", "Measurement should be given up"] },
+{ s: `A better approach / would combine several indicators||Cách tốt hơn: dùng nhiều chỉ số
+figures should be used to start a conversation / rather than to end it|A,D|Số để mở đầu cuộc bàn luận
+A sudden rise in a school's results / ought to prompt the question|V|Điểm tăng vọt thì nên hỏi vì sao
+Numbers can tell us where to look / they cannot tell us what we will find|K,D,R|Số chỉ cho biết nên nhìn vào đâu`, m: ["How to use numbers wisely", "Cách dùng con số cho khôn ngoan", "One school's sudden success", "A single perfect indicator is needed"] }],
+rb8: [
+{ s: `visitors / may come across the skeleton of an elephant no taller than a small pony||Bộ xương voi chỉ cao như ngựa lùn
+It is not a baby|C,D|Không phải voi con
+It belonged to a species that lived on the island of Cyprus / it was fully grown|R,D|Là voi trưởng thành của một loài ở Cyprus
+Similar dwarf elephants once lived on Malta and Sicily / other islands have produced the opposite surprise|A,C|Nơi khác cũng có voi lùn, có đảo lại sinh con khổng lồ`, m: ["Islands have produced both dwarfs and giants", "Đảo sinh ra cả con lùn lẫn con khổng lồ", "A museum skeleton of a baby elephant", "All island animals become smaller"] },
+{ s: `J. Bristol Foster / compared mammals on islands with their relatives on the mainland / proposed that there was a pattern||Foster thấy có quy luật
+Large animals / tend to become smaller on islands / small ones to become larger|D|Con lớn nhỏ đi, con nhỏ lớn lên
+The idea came to be known as the island rule / various explanations have been offered|D|Gọi là quy luật đảo, có nhiều cách giải thích
+For a large animal / the crucial fact is that an island has a limited supply of food|R,D|Với con lớn: thức ăn có hạn
+An individual that needs less / has a better chance of surviving|K,D|Con cần ít dễ sống hơn
+For a small animal / the absence of predators works the other way|C,A|Với con nhỏ: không có thú săn thì ngược lại
+A mouse on the mainland is safer if it can disappear into a tiny hole / where there is nothing to hide from, a larger body stores more energy|R,V,D|Không phải trốn thì to có lợi hơn`, m: ["The island rule and the reasons behind it", "Quy luật đảo và lý do đằng sau", "Why mice hide in tiny holes", "Predators make island animals larger"] },
+{ s: `Such changes / can take place surprisingly fast||Thay đổi có thể rất nhanh
+red deer / shrank to about one sixth of their original weight in less than 6,000 years|V|Hươu đỏ ở Jersey còn 1/6 cân nặng
+This is possible / because island populations are small and isolated|R|Vì đàn nhỏ và bị cô lập`, m: ["Size can change quickly on islands", "Kích thước đổi nhanh trên đảo", "The weight of red deer", "Evolution on islands is very slow"] },
+{ s: `The most controversial example / concerns our own relatives||Ví dụ gây tranh cãi nhất là họ hàng của người
+archaeologists / discovered the bones of an adult who had stood only about a metre tall|D|Tìm thấy xương người lớn cao 1 mét
+Some scientists insisted / that the individual was a modern human suffering from a disease|C,D|Có người cho là bị bệnh
+most came to accept / that this was a separate species|C|Nhưng phần lớn chấp nhận đó là loài riêng`, m: ["A small human species, at first disputed", "Một loài người nhỏ, lúc đầu bị tranh cãi", "The brain of a chimpanzee", "The Flores bones belonged to a sick child"] },
+{ s: `Not everybody is convinced / that the island rule deserves its name||Không phải ai cũng tin
+some groups of mammals followed the pattern / many others did not|R,V|Dữ liệu: nhiều nhóm không theo
+Others reply / that a rule with exceptions may still be useful / found support for the general trend|C|Bên kia: có ngoại lệ vẫn có ích`, m: ["Scientists disagree about the rule", "Giới khoa học chưa thống nhất về quy luật", "The number of species in one study", "The rule has been completely disproved"] },
+{ s: `the giants and dwarfs themselves / are disappearing||Các loài lùn và khổng lồ đang mất dần
+they rarely had any defence / against humans|R|Vì không biết tự vệ trước người
+A disproportionate number of the species known to have died out / lived on islands|V,D,A|Rất nhiều loài tuyệt chủng sống trên đảo`, m: ["Unusual island species are being lost", "Các loài lạ trên đảo đang biến mất", "Animals brought by humans", "Island species are well protected"] }]
+};
+/* So từng mảnh cho câu nhận định: [mảnh trong câu hỏi, mảnh trong bài, dấu]  = giống · x ngược · 0 bài không nói */
+const LN_CMP = {
+"rb1:0": [["The temperature difference between city and countryside", "the difference", "="], ["is usually largest", "is usually greatest", "="], ["during the day", "at night", "x"]],
+"rb1:1": [["Air conditioners", "Air conditioning", "="], ["can raise the temperature", "the hotter the city becomes", "="], ["outside buildings", "into the street", "="]],
+"rb1:2": [["elderly people", "elderly people who live alone", "="], ["Most cities give", "are especially at risk (chỉ nói gặp nguy hiểm)", "0"], ["free cooling systems", "(không có)", "0"]],
+"rb1:3": [["Poorer areas", "poorer districts", "="], ["tend to have", "often have", "="], ["less green space", "fewer parks", "="]],
+"rb2:5": [["Tea was drunk in Japan", "monks had carried it to Japan", "="], ["before", "before", "="], ["it was sold in London", "the first cups were sold in London", "="]],
+"rb2:6": [["In wealthy homes", "(families who could afford tea)", "="], ["servants", "the lady of the house, not the servants", "x"], ["were responsible for the key", "held the key", "="]],
+"rb2:7": [["Indian tea", "tea in India", "="], ["was considered better than", "so that they no longer depended on", "0"], ["Chinese tea", "China", "="]],
+"rb3:3": [["Ebbinghaus used", "he did it", "="], ["other people", "on himself", "x"], ["as the subjects of his experiment", "experiments", "="]],
+"rb3:4": [["The spacing effect", "This spacing effect", "="], ["has been observed", "has since been confirmed", "="], ["with practical skills as well as with words", "foreign vocabulary to surgical skills", "="]],
+"rb3:5": [["rereading", "those who had reread the texts", "="], ["gave better results", "did slightly better", "="], ["after five minutes", "Five minutes later", "="]],
+"rb3:6": [["Roediger and Karpicke's students", "students", "="], ["were studying", "(không nói học ngành gì)", "0"], ["psychology", "(không có)", "0"]],
+"rb4:0": [["The dark part", "a thinner layer of dark wood", "="], ["is formed before", "towards the end of summer", "x"], ["the pale part", "a layer of pale wood in spring", "="]],
+"rb4:1": [["Douglass", "Douglass", "="], ["was trained as", "was", "="], ["a plant scientist", "not a botanist but an astronomer", "x"]],
+"rb4:2": [["the same pattern of rings", "the same sequence of wide and narrow rings", "="], ["in trees", "in trees", "="], ["that grew far from each other", "many kilometres apart", "="]],
+"rb4:3": [["archaeologists", "archaeologists", "="], ["at first refused to accept", "had previously only been able to guess", "0"], ["the dates given by Douglass", "exact dates to the ruins", "="]],
+"rb5:0": [["Larger domes than the Pantheon's", "the largest dome in the world made of concrete without steel", "0"], ["have been built using reinforced concrete", "(không nói tới mái có cốt thép)", "0"]],
+"rb5:1": [["The Romans", "The Romans", "="], ["used only volcanic ash", "exported this ash", "="], ["found near each building site", "all over the Mediterranean, from the Bay of Naples", "x"]],
+"rb5:2": [["Sea water", "Sea water", "="], ["can cause damage to", "attacks", "="], ["modern concrete", "modern concrete", "="]],
+"rb5:3": [["Experts used to think", "had usually been dismissed as", "="], ["the white lumps", "small white lumps of lime", "="], ["were the result of poor mixing", "evidence of careless mixing", "="]],
+"rb6:0": [["Before the mid-twentieth century", "until the middle of the twentieth century", "="], ["most doctors", "few doctors", "x"], ["took the placebo effect seriously", "regarded the fact as anything more than a curiosity", "="]],
+"rb6:1": [["Beecher's estimate", "Its central figure", "="], ["is no longer considered reliable", "has not aged well", "="]],
+"rb6:2": [["an untreated group", "no treatment at all… such a group", "="], ["Drug companies should be required", "few trials include (chỉ nói ít có)", "0"]],
+"rb6:3": [["Placebos", "placebos", "="], ["could take the place of", "It would be a mistake… could replace", "x"], ["medicines that work", "effective medicine", "="]],
+"rb7:0": [["Managers like numbers", "Modern organisations are fond of numbers", "="], ["because figures protect them", "they protect managers", "="], ["from criticism", "from the charge that a decision was merely opinion", "="]],
+"rb7:1": [["The story about the cobras", "A popular story… dead cobras", "="], ["is supported by strong", "there is little", "x"], ["historical evidence", "evidence that it ever happened", "="]],
+"rb7:2": [["Invented figures", "invented figures", "="], ["do more damage than", "is far more serious than (chiều ngược lại)", "x"], ["changes in behaviour that nobody notices", "this kind of distortion, which leaves no trace", "="]],
+"rb7:3": [["Professionals should be trusted", "professionals should simply be trusted", "="], ["measurement should be given up", "measurement should be abandoned", "="], ["(ý của người viết)", "Some critics argue… I find this unconvincing", "x"]],
+"rb7:4": [["Schools", "Schools", "="], ["publish too many", "(không nói)", "0"], ["different kinds of results", "examination results", "0"]],
+"rb8:0": [["The elephant skeleton", "the skeleton of an elephant", "="], ["is that of", "belonged to", "="], ["a young animal", "not a baby… fully grown", "x"]],
+"rb8:1": [["The bones found on Flores", "on the Indonesian island of Flores… the bones", "="], ["belonged to an adult", "of an adult", "="]],
+"rb8:2": [["Homo floresiensis", "Homo floresiensis", "="], ["hunted", "(không nói)", "0"], ["dwarf elephants", "(chỉ nói ở Cyprus, Malta, Sicily)", "0"]],
+"rb8:3": [["The Jersey deer", "red deer on Jersey", "="], ["became smaller", "shrank", "="], ["more than ten thousand years", "less than 6,000 years", "x"]]
+};
+/* Bẫy của từng đáp án sai: ng bài không nói · op ngược với bài · mis có trong bài nhưng trả lời câu khác · ext nói quá mức */
+const LN_TRAP = {
+"rb1:4": { A: ["ng", "Bài không nói mỗi năm phải trồng."], C: ["op", "Cây non chưa cho nhiều bóng mát."], D: ["op", "Bài nói cây là cách rẻ nhất."] },
+"rb1:5": { A: ["mis", "Côn trùng, chim được nêu như điểm lợi."], B: ["mis", "Sơn là chuyện của mái trắng."], D: ["op", "Mái cây giữ nước mưa."] },
+"rb3:7": { A: ["op", "Họ tự tin hơn, không hề nghĩ cách mình yếu."], C: ["mis", "Khó chịu là chuyện của tự kiểm tra."], D: ["ng", "Bài không nhắc họ xin kiểm tra lại."] },
+"rb4:4": { B: ["mis", "Định tuổi làng cổ là kết quả về sau, không phải lý do bắt đầu."], C: ["ng", "Không ai nhờ ông."], D: ["ng", "Bài không nói ông quan tâm rừng."] },
+"rb4:5": { A: ["mis", "Vòng hẹp nói về năm hạn, không nói về tranh giả."], B: ["ng", "Bài không nói vòng bị mất."], D: ["ng", "Bài không nhắc nước khác."] },
+"rb5:9": { A: ["ng", "Bài không nói sửa nhà La Mã."], C: ["ng", "Bài không so đẹp xấu."], D: ["ng", "Bài không nói giá tro."] },
+"rb6:7": { A: ["ng", "Bài không nói họ không biết mình đang được thử."], C: ["op", "Họ mắc hội chứng ruột kích thích."], D: ["ng", "Không có chuyện trả tiền."] },
+"rb6:8": { A: ["ext", "Chỉ bị nghi ngờ, chưa bị chứng minh là sai."], B: ["op", "Thử nghiệm cho thấy không cần nói dối."], D: ["ng", "Bài không bàn số bác sĩ."] },
+"rb7:5": { A: ["mis", "Khó quan sát là chuyện của điều ta quan tâm."], B: ["op", "Gắn với điều quan trọng làm chỉ số có ích."], D: ["mis", "Chính sách tiền tệ chỉ là bối cảnh."] },
+"rb7:6": { A: ["op", "Bác sĩ này không làm giả gì."], C: ["ng", "Bài không nói điểm thường chính xác."], D: ["op", "Tác giả coi việc né ca khó là có hại."] },
+"rb8:6": { A: ["mis", "Trốn là chuyện của chuột ở đất liền."], C: ["ng", "Bài không nói bơi."], D: ["ng", "Bài không nói sinh sản nhiều hơn."] },
+"rb8:7": { A: ["ng", "Không nhắc tuổi thọ."], B: ["ng", "Không nhắc khí hậu đổi."], D: ["mis", "Con người là chuyện ở đoạn F."] }
+};
+
+/* ===== Đọc theo hướng Linearthinking =====
+   Linearthinking là phương pháp của anh Lê Đình Lực (DOL English). Ở đây chỉ áp dụng ý tưởng cốt lõi đã công bố (simplify → read connection → main idea → so với câu hỏi);
+   bài giảng, bài đọc và bài luyện đều do web này tự soạn. */
+const LN_REL = { D: ["cụ thể là", "nói rõ hơn", "🔎"], V: ["ví dụ", "đưa ví dụ", "📌"], R: ["vì", "nêu lý do", "⬅"], K: ["nên", "nêu kết quả", "➡"], C: ["nhưng", "đổi hướng", "↔"], A: ["thêm nữa", "thêm ý ngang hàng", "➕"] };
+const LN_TR = { ng: ["Bài không nói", "nghe hợp lý nhưng không có câu nào trong bài nói vậy"], op: ["Ngược với bài", "bài nói điều trái lại"], mis: ["Có trong bài, sai chỗ", "đúng là bài có nhắc, nhưng để nói chuyện khác"], ext: ["Nói quá", "bài nói nhẹ hơn, đáp án nói mạnh hơn"] };
+const lnS = () => { const s = P.ln ||= {}; for (const k of ["s", "f", "m", "q", "p"]) s[k] ||= {}; return s; };
+const lnPar = (rid, i) => { const k = rid + ":" + i; if (lnPar.c[k]) return lnPar.c[k]; const r = RB.find(x => x.id === rid), S = rdSents(r.paragraphs[i]), D = LN[rid][i]; return lnPar.c[k] = { k, r, i, p: r.paragraphs[i], m: D.m, S: D.s.split("\n").map((l, j) => { const [c, rel, vi] = l.split("|"); return { k: k + ":" + j, t: S[j], core: c.split(" / "), rel: rel ? rel.split(",") : [], vi }; }) }; }; lnPar.c = {};
+const lnParas = () => RB.flatMap(r => r.paragraphs.map((_, i) => lnPar(r.id, i)));
+/* Cắt câu thành mảnh: mảnh khung (core) và mảnh thêm; mảnh chỉ một hai chữ nối thì không tính điểm */
+function lnParts(x) {
+  const out = []; let at = 0; const ex = s => { if (!s.trim()) return; for (const c of rdChunks(s)) { const n = wc(c); out.push({ t: c, core: false, w: n < 2 || /^\W*$/.test(c) ? 0 : n }); } };
+  for (const c of x.core) { const i = x.t.indexOf(c, at); ex(x.t.slice(at, i)); out.push({ t: c, core: true, w: wc(c) }); at = i + c.length; } const rest = x.t.slice(at); if (/^[\s.,;:!?'"’”)]+$/.test(rest) && out.length) out[out.length - 1].t += rest; else ex(rest); return out;
+}
+const lnExtra = x => lnParts(x).filter(q => !q.core).reduce((a, q) => a + q.w, 0);
+const lnKhung = x => x.core.join(" … ");
+
+/* ----- Bước 1: rút câu về khung ----- */
+function lnSimpNode(x, st, done) {
+  const P0 = lnParts(x), X = st.x ||= {}, fin = st.ok != null;
+  const chk = () => { const over = P0.some((q, i) => q.core && X[i]), all = P0.reduce((a, q) => a + (q.core ? 0 : q.w), 0), cut = P0.reduce((a, q, i) => a + (!q.core && X[i] ? q.w : 0), 0); if (!Object.values(X).some(Boolean)) { toast("Bấm vào phần có thể bỏ trước đã."); return; } st.over = over; st.cut = all ? cut / all : 1; done(!over && st.cut >= 0.6); };
+  return [h("p", { class: "ln-sent" }, P0.flatMap((q, i) => [h("span", { class: "ln-t" + (fin ? q.core ? X[i] ? " bad" : " core" : X[i] ? " cut" : q.w ? " miss" : "" : X[i] ? " cut" : ""), role: fin ? null : "button", tabindex: fin ? null : "0", "aria-pressed": fin ? null : String(!!X[i]), onclick: () => { if (fin) return; X[i] = !X[i]; render(); }, onkeydown: e => { if (!fin && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); X[i] = !X[i]; render(); } } }, q.t), " "])),
+    fin ? h("div", { class: "note " + (st.ok ? "good" : "warn") + " stack", style: "gap:4px" }, h("b", null, st.ok ? "Đúng khung câu." : st.over ? "Bạn gạch mất một phần của khung (tô đỏ)." : "Còn giữ nhiều phần thêm (gạch chân chấm)."), h("span", null, "Khung: ", h("b", null, lnKhung(x))), h("span", { class: "small" }, "Nghĩa gọn: " + x.vi + "."))
+      : [h("p", { class: "small muted", style: "margin:0" }, "Bấm để gạch những phần bỏ đi mà câu vẫn đủ “ai / cái gì” và “làm gì / thế nào”."), h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: chk }, "Kiểm tra"))]];
+}
+/* ----- Bước 2: đặt từ nối vào giữa hai câu ----- */
+const lnChain = (par, upto = 99) => h("ol", { class: "ln-chain" }, par.S.slice(0, upto).map((x, j) => h("li", null, j ? h("span", { class: "ln-rel r" + x.rel[0] }, LN_REL[x.rel[0]][2] + " " + LN_REL[x.rel[0]][0]) : h("span", { class: "ln-rel r0" }, "Mở đầu"), h("span", null, x.vi))));
+function lnFlowNode(par, st, done) {
+  st.i ??= 1; st.pick ||= {}; const j = st.i, x = par.S[j], a = par.S[j - 1], pk = st.pick[j];
+  if (!x) return [h("p", { class: "note " + (st.ok ? "good" : "warn"), style: "margin:0" }, `Nối đúng ${st.good}/${par.S.length - 1} chỗ. Cả đoạn giờ đọc được thành một mạch:`), lnChain(par)];
+  const choose = k => { if (st.pick[j]) return; st.pick[j] = k; render(); skShow(); }, good = pk && x.rel.includes(pk);
+  const next = () => { st.i++; if (!par.S[st.i]) { st.good = par.S.filter((s, q) => q && s.rel.includes(st.pick[q])).length; done(st.good / (par.S.length - 1) >= 0.6); return; } render(); };
+  return [j > 1 ? h("details", null, h("summary", { class: "small" }, "Mạch từ đầu đoạn tới đây"), lnChain(par, j)) : null,
+    h("div", { class: "ln-pair" }, h("p", null, a.t), h("div", { class: "ln-join" + (pk ? good ? " good" : " bad" : "") }, pk ? LN_REL[pk][2] + " " + LN_REL[pk][0] : "?"), h("p", null, x.t)),
+    pk ? [h("div", { class: "note " + (good ? "good" : "warn") + " stack", style: "gap:4px" }, h("b", null, good ? "Hợp lý." : `Chỗ này là “${LN_REL[x.rel[0]][0]}”: câu sau ${LN_REL[x.rel[0]][1]}.`), h("span", { class: "small" }, `${a.vi} → ${LN_REL[x.rel[0]][0]} → ${x.vi}.`), good && pk !== x.rel[0] ? h("span", { class: "small" }, `Cách nối sát nhất là “${LN_REL[x.rel[0]][0]}”.`) : null), h("div", { class: "row" }, h("button", { class: "btn btn-primary co-next", type: "button", onclick: next }, par.S[j + 1] ? "Hai câu tiếp ›" : "Xem cả đoạn ›"))]
+      : [h("p", { class: "small muted", style: "margin:0" }, `Chỗ nối ${j}/${par.S.length - 1}: đặt từ nối nào vào giữa hai câu thì đúng ý?`), h("div", { class: "ln-rels" }, Object.entries(LN_REL).map(([k, v], q) => h("button", { type: "button", class: "opt", "data-k": q + 1, onclick: () => choose(k) }, h("b", null, v[2] + " " + v[0]), h("span", { class: "small muted" }, v[1]))))]];
+}
+/* ----- Bước 3: ý chính của đoạn ----- */
+function lnMainNode(par, st, done, showText = true) {
+  st.o ||= coShuf([1, 2, 3].map(i => i === 1 ? 0 : i)); const T = i => par.m[i], fin = st.ok != null, step = !st.w ? 0 : st.nar == null ? 1 : st.wrg == null ? 2 : 3;
+  const go = () => { if (wc(st.a || "") < 3) { toast("Viết một câu ngắn thôi, tiếng Việt cũng được."); return; } st.w = 1; render(); };
+  const pickC = i => { if (step === 1) { st.nar = i; render(); } else if (step === 2 && i !== st.nar) { st.wrg = i; done(st.nar === 2 && st.wrg === 3); } };
+  return [showText ? h("div", { class: "passage rd-pass" }, h("p", { style: "margin:0" }, par.p)) : null, h("details", { open: step === 0 && !showText || null }, h("summary", { class: "small" }, "Gợi ý: mạch của đoạn"), lnChain(par)),
+    step === 0 ? [h("p", { style: "margin:0" }, h("b", null, "Cả đoạn muốn nói gì?"), " Viết bằng lời của bạn, một câu."), skArea(st, "a", "Ví dụ: thành phố nóng hơn vì cách xây nhà và đường", go), h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: go }, "Xong"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { st.w = 2; render(); } }, "Bí, cho xem ba ý"))]
+      : [st.w === 1 ? h("p", { class: "small", style: "margin:0" }, h("span", { class: "muted" }, "Bạn viết: "), st.a) : null, fin ? null : h("p", { style: "margin:0" }, step === 1 ? h("span", null, "Bấm ý ", h("b", null, "quá hẹp"), ": chỉ là một chi tiết trong đoạn.") : h("span", null, "Giờ bấm ý ", h("b", null, "sai"), ": trái với đoạn hoặc đoạn không nói.")),
+        h("div", { class: "stack", style: "gap:8px" }, st.o.map(i => { const tag = i === st.nar ? "Quá hẹp" : i === st.wrg ? "Sai ý" : fin ? "Ý chính" : null, good = fin && (i === 0 ? st.nar !== 0 && st.wrg !== 0 : i === 2 ? st.nar === 2 : st.wrg === 3); return h("button", { type: "button", class: "opt ln-card" + (fin ? good ? " right" : " wrong" : tag ? " cutc" : ""), disabled: fin || i === st.nar || null, onclick: () => pickC(i) }, h("span", null, T(i)), tag ? h("span", { class: "chip" }, tag) : null); })),
+        fin ? h("div", { class: "note " + (st.ok ? "good" : "warn") + " stack", style: "gap:4px" }, h("b", null, st.ok ? "Đúng cả ba." : "Chưa đúng."), h("span", null, "Ý chính: ", h("b", null, par.m[0]), ` (${par.m[1]}).`), h("span", { class: "small" }, `Quá hẹp: “${par.m[2]}”. Sai ý: “${par.m[3]}”.`), st.w === 1 ? h("span", { class: "small" }, "So câu bạn viết với ý chính: có đủ cả hai vế không, hay mới bắt được một chi tiết?") : null) : null]];
+}
+/* ----- Bước 4: so với câu hỏi ----- */
+const lnEvSent = (r, q) => { if (!q.ev) return null; const p = r.paragraphs.find(x => x.includes(q.ev)); return rdSents(p).find(s => s.includes(q.ev)) || q.ev; };
+function lnCmpNode(r, i, st, done) {
+  const q = r.questions[i], C = LN_CMP[r.id + ":" + i], v = st.v ||= {}, fin = st.ok != null, yn = ["YES", "NO"].includes(q.answer) || /YES/.test(r.questions.slice(0, i + 1).reverse().find(x => x.box)?.box || ""), N = yn ? ["YES", "NO", "NOT GIVEN"] : ["TRUE", "FALSE", "NOT GIVEN"], full = C.every((_, j) => v[j]);
+  const ver = () => Object.values(v).includes("x") ? N[1] : Object.values(v).includes("0") ? N[2] : N[0], SG = { "=": ["=", "giống"], x: ["≠", "ngược"], 0: ["?", "không nói"] };
+  return [h("p", { class: "prompt", style: "margin:0" }, q.q), q.ev ? h("p", { class: "ln-ev" }, h("span", { class: "small muted" }, "Trong bài: "), lnEvSent(r, q)) : h("p", { class: "small muted", style: "margin:0" }, "Cột giữa là chỗ gần nhất trong bài."),
+    h("div", { class: "ln-cmp" }, C.map(([a, b, s], j) => h("div", { class: "ln-row" + (fin ? v[j] === s ? " good" : " bad" : "") }, h("span", null, a), h("span", null, b), h("div", { class: "row", style: "gap:4px" }, Object.entries(SG).sort((x, y) => "=x0".indexOf(x[0]) - "=x0".indexOf(y[0])).map(([k, t]) => h("button", { type: "button", class: "opt small" + (fin && k === s ? " right" : fin && v[j] === k ? " wrong" : ""), "aria-pressed": String(v[j] === k), disabled: fin || null, title: t[1], onclick: () => { v[j] = k; render(); } }, h("b", null, t[0]), " " + t[1])))))),
+    fin ? h("div", { class: "note " + (st.ok ? "good" : "warn") + " stack", style: "gap:4px" }, h("b", null, st.ok ? `Đúng: ${q.answer}.` : `Đáp án là ${q.answer}. Bảng của bạn ra ${st.ver}.`), h("span", { class: "small" }, q.explain))
+      : h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", disabled: !full || null, onclick: () => { st.ver = ver(); done(st.ver === q.answer); } }, full ? "Chốt: " + ver() : "So hết các mảnh đã"), h("span", { class: "small muted" }, `Có một mảnh ngược → ${N[1]}. Không ngược nhưng có mảnh bài không nói → ${N[2]}.`))];
+}
+function lnTrapNode(r, i, st, done) {
+  const q = r.questions[i], T = LN_TRAP[r.id + ":" + i], g = st.g ||= {}, fin = st.ok != null, left = q.options.map((_, j) => LET[j]).filter(L => !g[L]);
+  const cut = (L, t) => { st.open = null; g[L] = t; if (L === q.answer) { st.pick = null; done(false); return; } if (left.length === 2) { st.pick = left.find(x => x !== L); done(st.pick === q.answer); return; } render(); };
+  return [h("p", { class: "prompt", style: "margin:0" }, q.q), h("p", { class: "ln-ev" }, h("span", { class: "small muted" }, "Trong bài: "), lnEvSent(r, q)), fin ? null : h("p", { class: "small muted", style: "margin:0" }, "Đừng chọn câu đúng. Hãy loại từng câu sai và nói vì sao nó sai, câu còn lại là đáp án."),
+    h("div", { class: "stack", style: "gap:8px" }, q.options.map((o, j) => { const L = LET[j], t = T[L], cutd = g[L]; return h("div", { class: "ln-opt" + (cutd ? " cut" : "") + (fin && L === q.answer ? " right" : fin && cutd && L === q.answer ? " wrong" : "") }, h("button", { type: "button", class: "ln-o", disabled: fin || cutd || null, "aria-expanded": String(st.open === L), onclick: () => { st.open = st.open === L ? null : L; render(); } }, h("b", null, L + "  "), h("span", null, o)),
+      st.open === L && !fin ? h("div", { class: "row", style: "gap:6px" }, h("span", { class: "small" }, "Loại vì:"), Object.entries(LN_TR).map(([k, v]) => h("button", { type: "button", class: "opt small", title: v[1], onclick: () => cut(L, k) }, v[0]))) : null,
+      cutd && t ? h("span", { class: "small " + (cutd === t[0] ? "good-t" : "bad-t") }, (cutd === t[0] ? "✓ " : `Đúng hơn là “${LN_TR[t[0]][0]}”. `) + t[1]) : fin && t && !cutd ? h("span", { class: "small muted" }, `${LN_TR[t[0]][0]}: ${t[1]}`) : null); })),
+    fin ? h("div", { class: "note " + (st.ok ? "good" : "warn") + " stack", style: "gap:4px" }, h("b", null, st.ok ? `Đúng: ${q.answer}.` : `Bạn loại mất đáp án đúng: ${q.answer}.`), h("span", { class: "small" }, q.explain)) : null];
+}
+const lnQNode = (r, i, st, done) => LN_CMP[r.id + ":" + i] ? lnCmpNode(r, i, st, done) : LN_TRAP[r.id + ":" + i] ? lnTrapNode(r, i, st, done) : lnPlain(r, i, st, done);
+function lnPlain(r, i, st, done) {
+  const q = r.questions[i], s2 = st.rq ||= { ans: {}, checked: false }, fin = st.ok != null, pi = q.ev ? r.paragraphs.findIndex(p => p.includes(q.ev)) : -1; s2.checked = fin;
+  const box = q.box || r.questions.slice(0, i + 1).reverse().find(x => x.box && x.k === q.k)?.box;
+  return [q.k === "minfo" ? null : h("div", { class: "passage rd-pass" }, h("p", { style: "margin:0" }, h("b", null, LET[pi] + "  "), fin && q.ev ? (() => { const p = r.paragraphs[pi], a = p.indexOf(q.ev); return [p.slice(0, a), h("mark", { class: "ln-hit" }, q.ev), p.slice(a + q.ev.length)]; })() : r.paragraphs[pi])), q.k === "minfo" ? h("ol", { class: "ln-map", type: "A" }, r.paragraphs.map((_, k) => h("li", null, h("b", null, LN[r.id][k].m[0]), h("span", { class: "small muted" }, " · " + LN[r.id][k].m[1])))) : null,
+    rqNode(r, { ...q, box }, i, s2), fin ? null : h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => { const a = s2.ans[i]; if (a == null || a === "" || Array.isArray(a) && a.length < q.answer.length) { toast("Trả lời đã nhé."); return; } done(rRight(q, a)); } }, "Kiểm tra"))];
+}
+
+/* ----- Bài luyện gắn trong từng bài học và trong Ôn thông minh ----- */
+const LN_LAB = {
+  simp: { t: "Rút câu về khung", min: 0.7, all: l => lnParas().filter(p => l === 1 ? +p.r.id.slice(2) <= 3 : +p.r.id.slice(2) > 3).flatMap(p => p.S).filter(x => lnExtra(x) >= 4), node: (x, st, d) => lnSimpNode(x, st, d), bag: "s" },
+  flow: { t: "Nối câu với câu", min: 1.2, all: () => lnParas(), node: (x, st, d) => lnFlowNode(x, st, d), bag: "f" },
+  main: { t: "Tìm ý chính của đoạn", min: 1.2, all: () => lnParas(), node: (x, st, d) => lnMainNode(x, st, d), bag: "m" },
+  cmp: { t: "So từng mảnh", min: 1, all: () => Object.keys(LN_CMP).map(k => ({ k, r: RB.find(r => r.id === k.split(":")[0]), i: +k.split(":")[1] })), node: (x, st, d) => lnCmpNode(x.r, x.i, st, d), bag: "q" },
+  trap: { t: "Loại đáp án bẫy", min: 1, all: () => Object.keys(LN_TRAP).map(k => ({ k, r: RB.find(r => r.id === k.split(":")[0]), i: +k.split(":")[1] })), node: (x, st, d) => lnTrapNode(x.r, x.i, st, d), bag: "q" } };
+for (const L of Object.values(LN_LAB)) { const f = L.all, c = {}; L.all = a => c[a || 0] ||= f(a); }
+const lnMark = (bag, k, ok) => { const B = lnS()[bag]; B[k] = { ...coStep(B[k] || { b: 0 }, ok), ok }; };
+function lnLab(kind, arg) {
+  const L = LN_LAB[kind], S = (UI.lnl ||= {})[kind + (arg || "")] ||= {}, A = L.all(arg), B = lnS()[L.bag]; if (!S.x) { S.x = A.find(x => !B[x.k]) || A.find(x => !B[x.k].ok) || A[Math.floor(Math.random() * A.length)]; S.st = {}; }
+  const x = S.x, title = x.r?.title || RB.find(r => x.k.startsWith(r.id + ":"))?.title;
+  return h("section", { class: "card stack ln-lab", style: "gap:12px" }, h("div", { class: "row", style: "justify-content:space-between" }, h("h2", null, "Luyện: " + L.t.toLowerCase()), h("span", { class: "small muted" }, `Đã làm ${A.filter(y => B[y.k]).length}/${A.length} · đúng ${A.filter(y => B[y.k]?.ok).length}`)), h("span", { class: "small muted" }, title + (kind === "flow" || kind === "main" ? " · đoạn " + LET[x.i] : "")),
+    L.node(x, S.st, ok => { S.st.ok = ok; lnMark(L.bag, x.k, ok); addAct("reading", L.min); award("reading", ok ? 3 : 1, "ln" + kind); saveProfile(); render(); skShow(); }), S.st.ok != null ? h("div", { class: "row" }, h("button", { class: "btn btn-primary co-next", type: "button", onclick: () => { S.x = null; render(); } }, "Câu tiếp ›")) : null);
+}
+
+/* ----- Đọc Linear: đi trọn một bài ----- */
+const LN_LV = { 3: ["Dắt từng bước", "rút khung câu, nối câu, tìm ý chính"], 2: ["Dắt vừa", "nối câu và tìm ý chính"], 1: ["Tự đi", "chỉ hỏi ý chính từng đoạn"] };
+const lnDefLv = r => ({ rb1: 3, rb2: 3, rb3: 2, rb4: 2, rb5: 2 }[r.id] || 1);
+const lnMapBox = (r, upto = 99) => h("ol", { class: "ln-map", type: "A" }, r.paragraphs.slice(0, upto).map((_, k) => h("li", null, h("b", null, LN[r.id][k].m[0]), h("span", { class: "small muted" }, " · " + LN[r.id][k].m[1]))));
+function lnRoom() {
+  const S = UI.lnr, bag = lnS().p;
+  if (!S) return h("div", { class: "stack", style: "gap:14px" }, h("p", { class: "small muted", style: "margin:0;max-width:72ch" }, "Đọc hiểu trước, trả lời sau. Mỗi đoạn: rút câu về khung → nối các câu → nói ra ý chính. Hết bài bạn có một tấm bản đồ, dùng nó để biết câu hỏi nằm ở đoạn nào rồi so từng mảnh với bài. Càng về sau web càng dắt ít đi."),
+    h("div", { class: "grid3" }, RB.map((r, n) => { const d = bag[r.id]; return h("button", { type: "button", class: "card lesson-card ln-bk", onclick: () => { UI.lnr = d?.cur ? { ...d.cur, id: r.id, st: {} } : { id: r.id, lv: lnDefLv(r), ph: "par", i: 0, sub: 0, st: {}, loc: {}, res: {} }; render(); window.scrollTo(0, 0); } }, h("span", { class: "num" }, n + 1), h("div", { class: "stack", style: "gap:4px" }, h("h3", null, r.title), h("span", { class: "small muted" }, `${LV_NAME[r.level] || "vừa"} · ${rdWords(r)} từ · ${LN_LV[lnDefLv(r)][0].toLowerCase()}`), h("div", { class: "row" }, d?.cur ? h("span", { class: "chip warn" }, "Đang đọc dở") : d?.best != null ? h("span", { class: "chip good" }, `Tốt nhất ${d.best}/${d.of}`) : h("span", { class: "chip" }, "Chưa đọc")))); })),
+    h("p", { class: "small muted", style: "margin:0" }, "Dựa trên ý tưởng Linearthinking của anh Lê Đình Lực (DOL English). Bài đọc và bài luyện do web tự soạn."));
+  const r = RB.find(x => x.id === S.id), NP = r.paragraphs.length, par = S.ph === "par" ? lnPar(r.id, S.i) : null, keep = () => { const { st, id, ...c } = S; bag[r.id] = { ...bag[r.id], cur: c }; saveProfile(); };
+  const head = h("div", { class: "row", style: "justify-content:space-between" }, h("button", { class: "btn btn-quiet", type: "button", onclick: () => { UI.lnr = null; render(); } }, "‹ Danh sách bài"), h("span", { class: "small muted" }, S.ph === "par" ? `Đoạn ${LET[S.i]} / ${LET[NP - 1]}` : S.ph === "loc" ? "Dò câu hỏi bằng bản đồ" : S.ph === "ans" ? "So với câu hỏi" : "Kết quả"));
+  const go = o => { Object.assign(S, { st: {} }, o); keep(); render(); window.scrollTo(0, 0); }, nextB = (t, f) => h("div", { class: "row" }, h("button", { class: "btn btn-primary co-next", type: "button", onclick: f }, t));
+  let body, prog;
+  if (S.ph === "par") {
+    const key = par.S.filter(x => lnExtra(x) >= 4).sort((a, b) => lnExtra(b) - lnExtra(a)).slice(0, 2).sort((a, b) => par.S.indexOf(a) - par.S.indexOf(b)), steps = [...(S.lv >= 3 ? key.map(x => ["simp", x]) : []), ...(S.lv >= 2 ? [["flow", par]] : []), ["main", par]], [k, x] = steps[Math.min(S.sub, steps.length - 1)], L = LN_LAB[k];
+    prog = (S.i + S.sub / steps.length) / (NP + 2); const adv = () => { if (S.sub + 1 < steps.length) go({ sub: S.sub + 1 }); else if (S.i + 1 < NP) go({ i: S.i + 1, sub: 0 }); else go({ ph: "loc", i: 0 }); };
+    body = [h("div", { class: "row", style: "gap:6px" }, steps.map(([z], q) => h("span", { class: "chip" + (q === S.sub ? " acc" : q < S.sub ? " good" : ""), title: LN_LAB[z].t }, q === S.sub ? `${q + 1}. ${LN_LAB[z].t}` : q < S.sub ? "✓" : String(q + 1)))), k === "simp" ? h("details", null, h("summary", { class: "small" }, "Xem cả đoạn"), h("div", { class: "passage rd-pass" }, h("p", null, par.p))) : null,
+      L.node(x, S.st, ok => { S.st.ok = ok; lnMark(L.bag, x.k, ok); (S.res[k] ||= [0, 0])[0]++; if (ok) S.res[k][1]++; addAct("reading", L.min); award("reading", ok ? 3 : 1, "ln" + k); keep(); render(); skShow(); }), S.st.ok != null ? nextB(S.sub + 1 < steps.length ? "Bước tiếp ›" : S.i + 1 < NP ? `Sang đoạn ${LET[S.i + 1]} ›` : "Xem bản đồ cả bài ›", adv) : null, S.i ? h("details", { class: "ln-sofar" }, h("summary", { class: "small" }, "Bản đồ tới lúc này"), lnMapBox(r, S.i)) : null];
+  } else if (S.ph === "loc") {
+    const Q = r.questions.map((q, i) => ({ q, i })).filter(z => z.q.ev && z.q.k !== "mhead" && z.q.k !== "minfo"), z = Q[S.i]; prog = NP / (NP + 2);
+    if (!z) { const hit = Q.filter(y => S.loc[y.i] === evPara({ r, q: y.q })).length; body = [h("h3", null, `Đoán đúng đoạn ${hit}/${Q.length} câu mà chưa cần mở bài`), h("p", { class: "note " + (hit / Q.length >= 0.7 ? "good" : "warn"), style: "margin:0" }, hit / Q.length >= 0.7 ? "Bản đồ của bạn dùng được. Trong phòng thi, việc này tiết kiệm phần lớn thời gian dò bài." : "Ý chính còn mờ nên khó đoán. Lần sau dừng ở mỗi đoạn, nói ra được một câu rồi hãy đi tiếp."), lnMapBox(r), nextB("Vào trả lời câu hỏi ›", () => go({ ph: "ans", i: 0 }))]; }
+    else { const right = evPara({ r, q: z.q }), pk = S.st.pk; body = [h("p", { class: "small muted", style: "margin:0" }, `Câu ${S.i + 1}/${Q.length}. Chỉ nhìn bản đồ, đoán xem câu trả lời nằm ở đoạn nào.`), h("p", { class: "prompt", style: "margin:0" }, z.q.q), h("div", { class: "stack", style: "gap:6px" }, r.paragraphs.map((_, k) => h("button", { type: "button", class: "opt ln-card" + (pk != null ? k === right ? " right" : k === pk ? " wrong" : "" : ""), disabled: pk != null || null, onclick: () => { S.st.pk = k; S.loc[z.i] = k; addAct("reading", 0.4); keep(); render(); skShow(); } }, h("span", null, h("b", null, LET[k] + "  "), LN[r.id][k].m[0])))), pk != null ? [h("p", { class: "small", style: "margin:0" }, pk === right ? "Đúng đoạn." : `Nằm ở đoạn ${LET[right]}: “${lnEvSent(r, z.q).slice(0, 160)}”`), nextB("Câu tiếp ›", () => go({ i: S.i + 1 }))] : null]; }
+  } else if (S.ph === "ans") {
+    const n = r.questions.length, i = S.i; prog = (NP + 1 + i / n) / (NP + 2); S.ans ||= {}; S.sc ||= {};
+    body = [h("p", { class: "small muted", style: "margin:0" }, `Câu ${i + 1}/${n}`), lnQNode(r, i, S.st, ok => { S.st.ok = ok; const q = r.questions[i]; S.sc[i] = ok ? 1 : 0; S.ans[i] = ok ? q.answer instanceof Array && q.type === "gap" ? q.answer[0] : q.answer : S.st.ver || S.st.rq?.ans?.[i] || "?"; if (LN_CMP[r.id + ":" + i] || LN_TRAP[r.id + ":" + i]) lnMark("q", r.id + ":" + i, ok); keep(); render(); skShow(); }), S.st.ok != null ? nextB(i + 1 < n ? "Câu tiếp ›" : "Xem kết quả ›", () => { if (i + 1 < n) go({ i: i + 1 }); else lnFinish(r, S); }) : null, h("details", null, h("summary", { class: "small" }, "Mở bản đồ bài"), lnMapBox(r))];
+  } else {
+    prog = 1; const n = r.questions.length, ok = Object.values(S.sc || {}).reduce((a, b) => a + b, 0), W = r.questions.map((q, i) => ({ q, i })).filter(z => !S.sc?.[z.i]);
+    body = [h("div", { class: "row", style: "gap:14px;align-items:baseline" }, h("span", { class: "band-big" }, `${ok}/${n}`), h("span", { class: "muted" }, "câu đúng")), h("div", { class: "row", style: "gap:8px" }, Object.entries(S.res || {}).map(([k, [a, b]]) => h("span", { class: "chip " + (b === a ? "good" : b / a >= 0.6 ? "warn" : "bad") }, `${LN_LAB[k].t} ${b}/${a}`))),
+      h("h3", null, "Bản đồ bài của bạn"), lnMapBox(r), W.length ? h("details", { open: true }, h("summary", null, h("b", null, `Xem lại ${W.length} câu sai`)), h("ul", { class: "gex" }, W.map(z => h("li", null, z.q.q, " → ", h("b", null, rAnsText(z.q)), ". ", h("span", { class: "small muted" }, z.q.explain))))) : h("p", { class: "note good", style: "margin:0" }, "Đúng hết. Thử bài sau với ít trợ giúp hơn."),
+      h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => { UI.lnr = null; render(); window.scrollTo(0, 0); } }, "Chọn bài khác"), h("button", { class: "btn", type: "button", onclick: () => go({ ph: "par", i: 0, sub: 0, loc: {}, res: {}, sc: {}, ans: {}, lv: Math.max(1, S.lv - 1) }) }, S.lv > 1 ? "Đọc lại, ít trợ giúp hơn" : "Đọc lại"))];
+  }
+  return h("div", { class: "stack", style: "gap:14px" }, head, h("div", { class: "meter" }, h("i", { style: `width:${Math.round(prog * 100)}%` })), h("section", { class: "card stack ln-lab", style: "gap:12px" }, h("div", { class: "row", style: "justify-content:space-between" }, h("b", null, r.title), S.ph === "par" ? h("select", { style: "width:auto", "aria-label": "Mức trợ giúp", onchange: e => go({ lv: +e.target.value, sub: 0 }) }, [3, 2, 1].map(v => h("option", { value: v, selected: S.lv === v || null }, LN_LV[v][0]))) : null), body));
+}
+function lnFinish(r, S) {
+  const sc = Object.values(S.sc).reduce((a, b) => a + b, 0), d = lnS().p[r.id] ||= {}; S.ph = "end"; S.st = {}; d.best = Math.max(d.best || 0, sc); d.of = r.questions.length; d.n = (d.n || 0) + 1; d.date = today(); delete d.cur;
+  rbMerge(); const R = READS.find(x => x.id === r.id); if (R) { UI.rState[r.id] = { ans: { ...S.ans }, checked: false }; checkReading(R); } saveProfile(); render(); window.scrollTo(0, 0);
+}
+
+/* =================== BÀI HỌC =================== */
+const lnW = (rows) => `<ol class="ln-chain">${rows.map(([r, t]) => `<li><span class="ln-rel r${r || 0}">${r ? LN_REL[r][2] + " " + LN_REL[r][0] : "Mở đầu"}</span><span>${t}</span></li>`).join("")}</ol>`;
+const LN_LESSONS = [
+{ id: "lt1", g: "linear", kinds: [], title: "Đọc theo Linearthinking: hiểu trước, trả lời sau", use: "Biết bốn bước sẽ dùng cho mọi bài đọc về sau",
+  summary: ["Sai vì không hiểu mạch bài nhiều hơn vì thiếu mẹo.", "Bốn bước: <b>rút gọn câu</b> → <b>nối câu với câu</b> → <b>nói ra ý chính</b> → <b>so với câu hỏi</b>.", "Từ khoá giúp tìm chỗ. Mạch ý mới giúp chọn đáp án."],
+  theory: gSec("1. Vì sao dò từ khoá thôi thì chưa đủ", `<p>Người ra đề cố ý đặt từ giống bài vào đáp án sai và viết lại đáp án đúng bằng từ khác. Chỉ dò từ khoá thì tìm đúng chỗ nhưng vẫn chọn nhầm. Muốn chắc, bạn phải biết câu đó <b>đang nói gì</b> và <b>để làm gì</b> trong đoạn.</p>`)
+    + gSec("2. Bốn bước", gT(["Bước", "Bạn làm gì", "Được gì"], [["1. Rút gọn câu (simplify)", "Bỏ phần thêm, giữ “ai / cái gì” + “làm gì / thế nào”", "Câu 30 từ còn 6–8 từ, từ khó thường rơi vào phần bỏ được"], ["2. Nối câu (read connection)", "Đặt một từ nối tiếng Việt vào giữa hai câu: vì, nên, nhưng, ví dụ, cụ thể là, thêm nữa", "Các câu rời thành một mạch"], ["3. Ý chính (main idea)", "Nói cả đoạn bằng một câu của mình", "Làm được matching headings, biết đoạn nào chứa gì"], ["4. So với câu hỏi", "Cắt câu hỏi thành mảnh, so từng mảnh với bài", "Phân biệt được FALSE với NOT GIVEN, loại được bẫy"]]))
+    + gSec("3. Làm mẫu một đoạn", `<p>Đoạn A của bài “Keeping Cities Cool”, sau khi rút gọn và nối:</p>` + lnW([[0, "Trung tâm thành phố nóng hơn vùng quê"], ["D", "Gọi là đảo nhiệt đô thị"], ["R", "Do cách xây thành phố, không phải thời tiết"], ["R", "Đường, bãi xe, mái tối hút nắng rồi nhả nhiệt"]]) + `<p>Đọc liền: thành phố nóng hơn, <b>vì</b> cách xây, cụ thể hơn là <b>vì</b> đường và mái hút nắng ban ngày rồi nhả ra ban đêm. Ý chính: <b>vì sao thành phố nóng hơn vùng quê</b>. Bốn câu tiếng Anh, còn lại một câu trong đầu.</p>` + gTip("Lúc đầu làm vậy chậm hơn đọc thường. Đó là chuyện bình thường: làm chậm vài bài cho quen, rồi đầu tự làm mà không cần viết ra."))
+    + gSec("4. Nguồn", `<p>Linearthinking là phương pháp do anh Lê Đình Lực, người sáng lập DOL English, phát triển. Phần này áp dụng hai bước cốt lõi DOL đã công bố là simplify và read connection. Lời giảng, bài đọc và bài tập ở đây do web tự soạn, không phải tài liệu của DOL.</p>`),
+  ex: [{ t: "choice", q: "Bạn tìm đúng câu chứa từ khoá nhưng vẫn chọn sai. Nguyên nhân hay gặp nhất?", opts: ["Đọc chưa đủ nhanh", "Chưa hiểu câu đó dùng để làm gì trong đoạn", "Thiếu từ khoá"], a: 1, why: "Từ khoá chỉ đưa tới đúng chỗ. Chọn đúng cần hiểu câu và vai trò của nó." }, { t: "choice", q: "Thứ tự nào đúng?", opts: ["Ý chính → rút gọn câu → nối câu", "Rút gọn câu → nối câu → ý chính", "So câu hỏi → rút gọn câu → ý chính"], a: 1, why: "Hiểu từng câu trước, rồi mới nối, rồi mới gộp thành ý chính." }, { t: "choice", q: "Từ khó nằm trong phần bổ sung của câu. Nên làm gì trước?", opts: ["Dừng lại tra ngay", "Bỏ qua, lấy khung câu trước rồi quay lại nếu câu hỏi cần"], a: 1, why: "Phần thêm bỏ đi mà khung vẫn hiểu được thì chưa cần từ đó." }, { t: "choice", q: "Câu sau bắt đầu bằng “For instance”. Đặt từ nối nào?", opts: ["nhưng", "ví dụ", "nên"], a: 1, why: "For instance = ví dụ. Câu ví dụ đỡ cho câu trước nó, không thể là ý chính." }], lab: ["flow"] },
+{ id: "lt2", g: "linear", kinds: [], title: "Bước 1: rút câu về khung", use: "Biến câu 30 từ thành câu 6–8 từ mà không mất ý",
+  summary: ["Khung = <b>chủ ngữ chính + động từ chính + phần động từ cần</b>.", "Bỏ được: thời gian, nơi chốn, ví dụ trong ngoặc, mệnh đề who / which, V-ing / V-ed bổ nghĩa.", "Không được bỏ: <b>not, few, only, may</b> và phần sau <b>but</b>."],
+  theory: gSec("1. Tìm hai thứ trước", `<p>Đọc câu và hỏi: <b>ai / cái gì?</b> rồi <b>làm gì / thế nào?</b> Tìm được hai thứ này là có khung.</p>` + gEx([`<b>Roads, car parks and dark roofs</b> <b>absorb sunlight</b> <s>during the day</s> and <s>slowly</s> <b>give the heat back</b> <s>after sunset</s>.`, `<b>The coffee houses</b> <s>of the capital</s> <b>offered tea</b> <s>as an unusual foreign drink</s>.`]))
+    + gSec("2. Những phần thường bỏ được", gT(["Phần thêm", "Dấu hiệu", "Ví dụ"], [["Thời gian, nơi chốn", "in, on, at, during, after…", "In the 1880s · on Cyprus"], ["Bổ nghĩa cho danh từ", "of, with, from…", "the dome <s>of the Pantheon</s>"], ["Mệnh đề phụ", "who, which, that, where", "elderly people <s>who live alone</s>"], ["V-ing / V-ed sau danh từ", "standing, known as, painted", "tall buildings <s>standing close together</s>"], ["Phần chen giữa", "giữa hai dấu phẩy hoặc gạch ngang", "The method, <s>known as dendrochronology</s>, was developed"]]))
+    + gSec("3. Những chữ nhỏ không được bỏ", gVs("Few doctors took it seriously → Doctors took it seriously.", "Few doctors took it seriously → Hầu hết bác sĩ không coi trọng.", "Bỏ “few” là đảo ngược nghĩa cả câu.") + `<p>Giữ lại: not, never, few, little, hardly, only, may, might, some, most. Đề IELTS rất hay gài ở đúng những chữ này.</p>`)
+    + gSec("4. Câu có nhiều động từ thì động từ nào là chính?", `<p>Động từ nằm sau who, which, that, because, when… thuộc phần phụ. Động từ còn lại, đi với chủ ngữ chính, mới là động từ chính.</p>` + gEx([`<b>Teachers</b> <s>whose pay depends on test scores</s> <b>may spend months practising</b>… → động từ chính là <b>may spend</b>, không phải depends.`])),
+  ex: [{ t: "choice", q: "Khung của “A roof painted white reflects much of the sunlight that a black one would absorb.” là:", opts: ["A roof painted white", "A roof reflects much of the sunlight", "A black one would absorb"], a: 1, why: "painted white và that a black one would absorb đều là phần bổ nghĩa." }, { t: "choice", q: "Động từ chính của “The researchers who examined the samples found new minerals.” là:", opts: ["examined", "found"], a: 1, why: "examined nằm trong mệnh đề who." }, { t: "choice", q: "Trong “Few trials include such a group”, chữ nào bỏ đi thì đổi nghĩa cả câu?", opts: ["Few", "such", "group"], a: 0, why: "Few = rất ít. Bỏ đi thành “các thử nghiệm có nhóm này”, ngược hẳn." }, { t: "choice", q: "Phần nào bỏ được trong “In 1964 the biologist compared mammals on islands with their relatives on the mainland”?", opts: ["In 1964", "compared", "mammals"], a: 0, why: "Thời gian bỏ được khi lấy khung. Cần tới thì quay lại." }, { t: "fill", q: "Gõ chủ ngữ chính (một từ): “The effort of pulling information out of memory makes it easier to find next time.”", a: ["effort", "the effort"], why: "of pulling information… bổ nghĩa cho effort." }], lab: ["simp", 1] },
+{ id: "lt3", g: "linear", kinds: [], title: "Rút gọn câu khó: câu lồng nhau và từ lạ", use: "Đi qua câu của Passage 3 mà không bị kẹt",
+  summary: ["Đánh dấu chỗ bắt đầu phần phụ, nhảy tới động từ chính.", "Câu mở bằng <b>That… / What… / V-ing…</b>: cả cụm đó là chủ ngữ.", "Từ lạ: đoán theo <b>vai trò</b> (tốt hay xấu, tăng hay giảm, là vật hay người) là đủ."],
+  theory: gSec("1. Chủ ngữ dài cả cụm", gT(["Câu mở bằng", "Cách đọc", "Ví dụ"], [["That + câu", "Việc … (cả cụm là chủ ngữ)", "<b>That such treatments can make patients feel better</b> has been known → Việc đó đã được biết"], ["What + câu", "Điều mà …", "<b>What makes the research important</b> is the environment"], ["V-ing", "Việc làm …", "<b>Producing cement</b> is responsible for…"]]))
+    + gSec("2. Mệnh đề đứng trước dấu phẩy", `<p>Câu mở bằng When, If, Although, Having… thì khung nằm <b>sau dấu phẩy</b>. Phần trước chỉ cho biết khi nào, với điều kiện gì.</p>` + gEx([`<s>When researchers led by the geologist Marie Jackson examined samples drilled from ancient harbours</s>, <b>they found that</b>…`]))
+    + gSec("3. Từ lạ: hỏi ba câu", gT(["Hỏi", "Ví dụ với “these interlocking crystals”"], [["Nó là gì: vật, người hay việc?", "Vật: crystals, số nhiều"], ["Câu trước đã nhắc nó chưa?", "Rồi: “new minerals” ở câu trước"], ["Tốt hay xấu cho ý câu?", "Tốt: made the material stronger"]]) + gTip("Hiểu được “khoáng vật mới làm bê tông chắc hơn” là đủ. Không cần biết interlocking nghĩa là gì."))
+    + gSec("4. Câu có but, whereas, instead", `<p>Giữ cả hai vế vì đề hay hỏi đúng chỗ đối lập: “<b>It is not caused mainly by the weather, but by the way cities are built</b>”.</p>`),
+  ex: [{ t: "choice", q: "Chủ ngữ của “What fewer people realise is that the rings are also a diary.” là:", opts: ["fewer people", "What fewer people realise", "the rings"], a: 1, why: "Cả cụm What… là chủ ngữ, động từ chính là is." }, { t: "choice", q: "“If patients are given a drug that blocks the body's natural painkillers, the relief produced by a placebo is reduced.” Khung câu nằm ở:", opts: ["Trước dấu phẩy", "Sau dấu phẩy"], a: 1, why: "If… là điều kiện. Khung: the relief is reduced." }, { t: "choice", q: "“Sceptics have questioned what was being measured.” Không biết sceptics, đoán thế nào là đủ dùng?", opts: ["Người nghi ngờ kết quả", "Người ủng hộ kết quả", "Một loại máy đo"], a: 0, why: "Họ have questioned nên là người, và là bên nghi ngờ." }, { t: "choice", q: "Khung của “Having evolved without predators, they rarely had any defence against humans.” là:", opts: ["They evolved without predators", "They rarely had any defence", "Humans had defence"], a: 1, why: "Having evolved… cho biết lý do. Nhớ giữ rarely." }, { t: "fill", q: "Gõ động từ chính (một từ): “Some critics argue that measurement should be abandoned.”", a: ["argue"], why: "should be abandoned nằm trong mệnh đề that." }], lab: ["simp", 2] },
+{ id: "lt4", g: "linear", kinds: [], title: "Bước 2: nối câu này với câu trước", use: "Biến các câu rời thành một mạch",
+  summary: ["Giữa hai câu luôn có một trong sáu quan hệ: <b>cụ thể là, ví dụ, vì, nên, nhưng, thêm nữa</b>.", "Có từ nối thì đọc từ nối. Không có thì tự đặt vào.", "Sau <b>nhưng</b> thường là ý tác giả muốn nói."],
+  theory: gSec("1. Sáu cách nối", gT(["Nối", "Dấu hiệu trong bài", "Khi không có dấu hiệu, tự hỏi"], [["🔎 cụ thể là", "that is, in particular, this…", "Câu sau có nói kỹ hơn về cùng một thứ không?"], ["📌 ví dụ", "for example, such as, tên riêng, năm, số liệu", "Câu sau có phải một trường hợp cụ thể không?"], ["⬅ vì", "because, since, the reason", "Câu sau có trả lời “tại sao” không?"], ["➡ nên", "so, therefore, as a result", "Câu sau có phải hậu quả không?"], ["↔ nhưng", "but, however, yet, in fact, by contrast", "Câu sau có đi ngược ý câu trước không?"], ["➕ thêm nữa", "also, another, moreover", "Câu sau có thêm một ý ngang hàng không?"]]))
+    + gSec("2. Phần lớn chỗ nối không có từ nối", gEx([`Smuggling stopped being profitable. Legal sales rose. → giữa hai câu là <b>nên</b>.`, `Trees are among the cheapest answers. They provide shade. → giữa hai câu là <b>vì</b>.`]) + `<p>Người viết giả định bạn tự hiểu. Đặt được từ nối vào là bạn đã hiểu.</p>`)
+    + gSec("3. Đại từ là sợi dây nối", `<p>This, these, such, it, they luôn trỏ về câu trước. Gặp “<b>This discovery</b> made it possible…” thì hỏi ngay: phát hiện nào? Trả lời được là hai câu đã dính vào nhau.</p>`)
+    + gSec("4. Chữ “nhưng” đáng giá nhất", lnW([[0, "Giới phê bình muốn bỏ đo lường"], ["C", "Tôi không đồng ý"], ["R", "Vì trước kia bệnh viện kém không ai biết"]]) + `<p>Câu trước “nhưng” thường là ý của người khác. Câu sau mới là ý tác giả. Đề Yes / No / Not Given hay gài ở đây.</p>`),
+  ex: [{ t: "choice", q: "“Air conditioning is a particular difficulty. It pushes hot air into the street.” Đặt từ nối nào?", opts: ["vì", "nhưng", "ví dụ"], a: 0, why: "Câu sau trả lời: tại sao máy lạnh là vấn đề." }, { t: "choice", q: "“Its central figure has not aged well. Many of the patients would have improved anyway.” Câu sau là:", opts: ["Kết quả của câu trước", "Lý do của câu trước"], a: 1, why: "Con số không còn đáng tin vì nhiều người đằng nào cũng khỏi." }, { t: "choice", q: "Câu trước nói vòng cây dùng ngoài khảo cổ. Câu sau: “Art historians use it to examine paintings.” Quan hệ:", opts: ["Ví dụ", "Kết quả", "Trái chiều"], a: 0, why: "Một trường hợp cụ thể của “dùng ngoài khảo cổ”." }, { t: "choice", q: "“Some critics argue that measurement should be abandoned. I find this unconvincing.” Ý của tác giả nằm ở:", opts: ["Câu trước", "Câu sau"], a: 1, why: "Câu trước là some critics. Câu sau có I." }, { t: "choice", q: "“This assumption” ở đầu câu báo cho bạn phải:", opts: ["Tìm giả định đó ở câu trước", "Đọc tiếp, câu sau sẽ giải thích", "Bỏ qua vì là từ nối"], a: 0, why: "This + danh từ trỏ về điều vừa nói." }], lab: ["flow"] },
+{ id: "lt5", g: "linear", kinds: [], title: "Bước 3: nói ra ý chính của đoạn", use: "Gốc của matching headings và của việc nhớ bài",
+  summary: ["Ý chính = câu mà <b>mọi câu khác trong đoạn đều phục vụ</b>.", "Câu ví dụ, số liệu, tên riêng không bao giờ là ý chính.", "Kiểm tra: ý này có <b>ôm hết</b> đoạn không, hay chỉ ôm một câu?"],
+  theory: gSec("1. Ba dáng đoạn hay gặp", gT(["Dáng", "Mạch", "Ý chính nằm ở"], [["Nêu rồi chứng minh", "ý → vì → ví dụ → ví dụ", "Câu đầu"], ["Đổi hướng giữa đoạn", "ý người khác → <b>nhưng</b> → ý thật", "Sau chữ nhưng"], ["Dồn về cuối", "sự việc → sự việc → <b>nên</b>", "Câu cuối"]]))
+    + gSec("2. Hai cách sai khi chọn ý chính", gT(["Sai kiểu", "Trông thế nào", "Ví dụ với đoạn “Trees help…”"], [["Quá hẹp", "Đúng, nhưng chỉ là một câu trong đoạn", "Why young trees die in cities"], ["Sai ý", "Dùng từ trong đoạn nhưng nói điều ngược lại hoặc không có", "New trees solve the problem quickly"]]) + `<p>Ý đúng: <b>Trees help, but old ones need care too</b>. Ôm được cả vế “cây giúp” lẫn vế “nhưng”.</p>`)
+    + gSec("3. Cách tự nói ra", `<p>Đọc xong đoạn, nhìn chỗ khác, nói một câu tiếng Việt bắt đầu bằng “<b>Đoạn này nói rằng…</b>”. Nói không được thì quay lại nối câu, đừng đọc tiếp. Nói được rồi mới nhìn danh sách heading.</p>` + gTip("Tự nói ra trước khi xem lựa chọn giúp bạn khỏi bị các heading nghe hay dắt đi.")),
+  ex: [{ t: "choice", q: "Đoạn có 1 câu nêu ý, 3 câu ví dụ. Ý chính là:", opts: ["Ví dụ dài nhất", "Câu nêu ý mà ba ví dụ phục vụ", "Câu cuối"], a: 1, why: "Ví dụ chỉ đỡ cho ý." }, { t: "choice", q: "Heading đúng hoàn toàn nhưng chỉ nói về một câu trong đoạn thì:", opts: ["Chọn được vì nó đúng", "Loại vì quá hẹp"], a: 1, why: "Heading phải ôm cả đoạn." }, { t: "choice", q: "Mạch đoạn: “Người ta tin A → nhưng số liệu cho thấy B → vì C”. Ý chính:", opts: ["A", "B", "C"], a: 1, why: "A là ý cũ, C là lý do cho B." }, { t: "choice", q: "Đọc xong đoạn mà không nói được một câu tóm tắt. Nên:", opts: ["Đọc tiếp, đoạn sau sẽ rõ", "Quay lại nối các câu trong đoạn", "Nhìn danh sách heading rồi chọn"], a: 1, why: "Nói không ra nghĩa là mạch còn đứt." }], lab: ["main"] },
+{ id: "lt6", g: "linear", kinds: [], title: "Bản đồ bài: biết câu hỏi nằm ở đâu trước khi dò", use: "Tiết kiệm thời gian dò bài trong phòng thi",
+  summary: ["Mỗi đoạn một câu ý chính, xếp lại thành <b>bản đồ</b>.", "Đọc câu hỏi → nhìn bản đồ → vào thẳng đoạn đó.", "Dạng đi theo thứ tự bài thì bản đồ còn cho biết điểm bắt đầu và kết thúc."],
+  theory: gSec("1. Bản đồ trông thế nào", `<p>Bài “How Tea Conquered Britain” rút lại còn năm dòng:</p>` + `<ol class="ln-map" type="A">${LN.rb2.map(x => `<li><b>${x.m[0]}</b> <span class="small muted">· ${x.m[1]}</span></li>`).join("")}</ol>`)
+    + gSec("2. Dùng bản đồ", gT(["Câu hỏi hỏi về", "Nhìn bản đồ", "Vào đoạn"], [["thuế sau năm 1784", "A tax cut made tea a drink for everyone", "D"], ["tàu buồm nhanh", "new sources and faster transport", "E"], ["ai giữ chìa khoá hộp trà", "a costly luxury at first", "B"]]))
+    + gSec("3. Bản đồ của cả bài cũng có mạch", gT(["Mạch bài", "Hay gặp ở"], [["Hiện tượng → nguyên nhân → tác hại → giải pháp", "Môi trường, xã hội"], ["Ngày xưa → thay đổi → ngày nay", "Lịch sử"], ["Niềm tin cũ → bằng chứng mới → tranh cãi → kết luận", "Khoa học, Passage 3"]]) + gTip("Biết mạch bài thì đoán được đoạn sau nói gì, đọc nhanh hơn hẳn.")),
+  ex: [{ t: "choice", q: "Câu hỏi: “What problem can high night-time temperatures cause?” Bản đồ: A nguyên nhân · B yếu tố làm nặng thêm · C tác hại với người · D cây. Vào đoạn:", opts: ["A", "B", "C", "D"], a: 2, why: "problem … cause = tác hại." }, { t: "choice", q: "Khi nào nên ghi bản đồ?", opts: ["Ngay sau khi đọc xong mỗi đoạn", "Sau khi trả lời hết câu hỏi"], a: 0, why: "Ghi lúc còn nhớ mạch, vài chữ là đủ." }, { t: "choice", q: "Bài có mạch “niềm tin cũ → bằng chứng mới → tranh cãi”. Câu Yes/No về ý tác giả thường nằm ở:", opts: ["Đoạn đầu", "Đoạn tranh cãi và kết luận"], a: 1, why: "Ý kiến tác giả lộ ra khi đánh giá hai bên." }], lab: ["main"], room: 1 },
+{ id: "lt7", g: "linear", kinds: [], title: "Bước 4: so từng mảnh, dùng cho True / False / Not Given", use: "Hết lẫn FALSE với NOT GIVEN",
+  summary: ["Cắt câu hỏi thành 2–3 mảnh: <b>ai · làm gì · chi tiết</b>.", "So từng mảnh: <b>= giống</b>, <b>≠ ngược</b>, <b>? bài không nói</b>.", "Có một mảnh ≠ → FALSE. Không có ≠ mà có mảnh ? → NOT GIVEN. Toàn = → TRUE."],
+  theory: gSec("1. Bảng so", `<p>Câu: “In wealthy homes, <b>servants</b> were responsible for the key to the tea box.” Bài: “the lady of the house, <b>not the servants</b>, held the key.”</p>` + gT(["Mảnh trong câu hỏi", "Trong bài", "So"], [["In wealthy homes", "families who could afford tea", "="], ["servants", "the lady of the house, not the servants", "<b>≠</b>"], ["were responsible for the key", "held the key", "="]]) + `<p>Có một dấu ≠ → <b>FALSE</b>.</p>`)
+    + gSec("2. FALSE khác NOT GIVEN ở đâu", gT(["", "FALSE", "NOT GIVEN"], [["Bài có nói tới mảnh đó không?", "Có, và nói ngược lại", "Không nói"], ["Bạn chỉ được vào câu nào không?", "Có", "Không, dù đoạn có nhắc cùng chủ đề"], ["Hay nhầm vì", "Không thấy chữ giống nên tưởng không nói", "Tự suy ra từ kiến thức của mình"]]))
+    + gSec("3. Mảnh hay bị gài", `<p>So kỹ các chữ nhỏ: <b>all / some</b>, <b>always / often</b>, <b>before / after</b>, <b>the first / one of the first</b>, <b>more than / less than</b>. Chủ ngữ và động từ giống hệt mà một chữ này khác là đã FALSE.</p>` + gTip("Với Yes / No / Not Given, thêm một mảnh nữa: đây là ý của tác giả hay của người được nhắc tới?")),
+  ex: [{ t: "choice", q: "Bài: “A newly planted tree needs years to grow before it gives much shade.” Câu: “New trees provide plenty of shade immediately.”", opts: ["TRUE", "FALSE", "NOT GIVEN"], a: 1, why: "New trees = newly planted tree, plenty of shade = much shade, nhưng immediately ngược với needs years. Một mảnh ngược là FALSE." }, { t: "choice", q: "Bài: “Factory owners approved of tea.” Câu: “Factory owners gave free tea to workers.”", opts: ["TRUE", "FALSE", "NOT GIVEN"], a: 2, why: "Bài chỉ nói họ ủng hộ, không nói có phát trà." }, { t: "choice", q: "Bài: “Smuggling stopped being profitable almost overnight.” Câu: “Smuggling quickly became less attractive.”", opts: ["TRUE", "FALSE", "NOT GIVEN"], a: 0, why: "almost overnight = quickly, hết lời = kém hấp dẫn." }, { t: "choice", q: "So xong: hai mảnh =, một mảnh ?. Đáp án:", opts: ["TRUE", "FALSE", "NOT GIVEN"], a: 2, why: "Còn một mảnh bài không nói thì chưa thể TRUE, và không có gì ngược nên không FALSE." }, { t: "choice", q: "Bài: “Few cities offer this.” Câu: “This is offered by many cities.”", opts: ["TRUE", "FALSE", "NOT GIVEN"], a: 1, why: "few ngược với many." }], lab: ["cmp"] },
+{ id: "lt8", g: "linear", kinds: [], title: "Bước 4: loại bẫy, dùng cho Multiple choice", use: "Chọn bằng cách nói được vì sao ba câu kia sai",
+  summary: ["Trả lời câu hỏi <b>bằng lời mình trước</b>, rồi mới nhìn A–D.", "Bốn kiểu bẫy: <b>bài không nói, ngược với bài, có trong bài nhưng sai chỗ, nói quá</b>.", "Chưa nói được vì sao câu kia sai thì chưa chắc câu mình chọn đúng."],
+  theory: gSec("1. Bốn kiểu bẫy", gT(["Bẫy", "Trông thế nào", "Cách bắt"], Object.values(LN_TR).map((v, i) => [v[0], v[1], ["Thử chỉ tay vào câu trong bài: không có câu nào", "So từng mảnh như True / False", "Hỏi: bài nhắc điều này để nói về cái gì?", "Tìm all, only, proves, never, always"][i]])))
+    + gSec("2. Bẫy khó nhất: có trong bài nhưng sai chỗ", `<p>Câu hỏi: <b>Why did Douglass begin to study trees?</b> Đáp án “He wanted to date ancient villages” dùng đúng chi tiết trong bài. Nhưng trong mạch bài, định tuổi làng cổ là <b>kết quả</b> về sau (➡), không phải <b>lý do</b> bắt đầu (⬅). Nhìn mạch là thấy, nhìn từ khoá thì không.</p>`)
+    + gSec("3. Các bước", gT(["", "Làm"], [["1", "Che A–D, đọc câu hỏi, tìm đoạn bằng bản đồ"], ["2", "Rút câu căn cứ về khung, tự trả lời bằng tiếng Việt"], ["3", "Mở A–D, loại từng câu và nói rõ kiểu bẫy"], ["4", "Câu còn lại phải khớp với câu trả lời của bạn ở bước 2"]])),
+  ex: [{ t: "choice", q: "Bài: “Rats on islands can grow as big as cats.” Đáp án: “All small animals become giants on islands.” Bẫy kiểu:", opts: ["Nói quá", "Bài không nói", "Có trong bài, sai chỗ"], a: 0, why: "Bài nói một loài có thể, đáp án nói tất cả." }, { t: "choice", q: "Hỏi lý do bắt đầu nghiên cứu, đáp án nêu một kết quả tìm được về sau. Bẫy kiểu:", opts: ["Ngược với bài", "Có trong bài, sai chỗ", "Nói quá"], a: 1, why: "Chi tiết có thật nhưng trả lời cho câu hỏi khác." }, { t: "choice", q: "Vì sao nên tự trả lời trước khi nhìn A–D?", opts: ["Để làm nhanh hơn", "Để đáp án gài sẵn không dắt mình đi", "Vì đề yêu cầu"], a: 1, why: "Có câu trả lời riêng rồi thì đáp án sai trông lộ hẳn." }, { t: "choice", q: "Đáp án có chữ proves, always, only mà bài viết suggests, often, one of. Nên:", opts: ["Nghi ngờ ngay", "Chọn vì chắc chắn hơn"], a: 0, why: "Đó là dấu hiệu nói quá." }], lab: ["trap"] },
+{ id: "lt9", g: "linear", kinds: [], title: "Ghép cả bốn bước vào một bài đọc", use: "Đọc trọn một bài, có người dắt rồi tự đi",
+  summary: ["Hai bài đầu làm đủ từng bước, sau đó bớt dần.", "Khi đã quen, trong phòng thi chỉ còn: <b>đọc đoạn → nói một câu → ghi vài chữ → đọc tiếp</b>.", "Từ lạ, câu dài, đoạn rối: quay lại đúng bước bị kẹt."],
+  theory: gSec("1. Kẹt ở đâu, quay lại bước đó", gT(["Dấu hiệu", "Kẹt ở bước", "Làm gì"], [["Đọc câu ba lần vẫn mù", "Rút gọn câu", "Tìm chủ ngữ, động từ chính, bỏ phần còn lại"], ["Hiểu từng câu nhưng không biết đoạn nói gì", "Nối câu", "Đặt vì / nên / nhưng / ví dụ vào giữa"], ["Hiểu đoạn nhưng quên ngay", "Ý chính", "Nhìn chỗ khác, nói một câu"], ["Phân vân hai đáp án", "So với câu hỏi", "So từng mảnh, gọi tên kiểu bẫy"]]))
+    + gSec("2. Chia giờ khi thi", `<p>Mỗi bài 20 phút: khoảng 7–8 phút đọc và ghi bản đồ, 12 phút trả lời. Đọc kỹ lúc đầu có vẻ tốn giờ, nhưng bạn không phải đọc lại cả bài cho từng câu hỏi.</p>` + gTip("Con số này là mức gợi ý của web. Thử vài bài rồi chỉnh theo tốc độ của bạn."))
+    + gSec("3. Lộ trình luyện", gT(["Bài", "Mức dắt"], [["1–2 (dễ)", "Đủ ba bước cho từng đoạn"], ["3–5 (vừa)", "Nối câu và ý chính"], ["6–8 (khó)", "Chỉ hỏi ý chính, còn lại tự làm trong đầu"]])),
+  ex: [{ t: "choice", q: "Bạn hiểu từng câu nhưng không biết cả đoạn nói gì. Quay lại bước:", opts: ["Rút gọn câu", "Nối câu", "So với câu hỏi"], a: 1, why: "Các câu còn rời nhau." }, { t: "choice", q: "Phân vân giữa FALSE và NOT GIVEN. Làm gì?", opts: ["So từng mảnh, xem mảnh khác là ngược hay không nói", "Chọn NOT GIVEN cho an toàn"], a: 0, why: "Ngược → FALSE, không nói → NOT GIVEN." }, { t: "choice", q: "Trong phòng thi, bản đồ nên ghi:", opts: ["Câu đầy đủ cho mỗi đoạn", "Vài chữ cho mỗi đoạn"], a: 1, why: "Chỉ cần đủ để tìm lại chỗ." }], room: 1 }
+];
+/* Cách áp dụng cho từng dạng câu hỏi, gắn vào bài học sẵn có */
+const LN_KIND = {
+  r04: ["So từng mảnh", ["Dùng bản đồ tìm đoạn, rút câu căn cứ về khung", "Cắt câu nhận định thành mảnh: ai · làm gì · chi tiết", "Có mảnh ngược → FALSE. Không ngược nhưng có mảnh bài không nói → NOT GIVEN"], "lt7", "cmp"],
+  r05: ["So từng mảnh, thêm mảnh “ý của ai”", ["Tìm chỗ có “nhưng” trong đoạn: trước đó thường là ý người khác", "Chỉ so với câu mang ý của tác giả (I, in my view, it would be wrong to…)", "Tác giả kể lại ý người khác mà không tỏ thái độ → chưa phải YES"], "lt7", "cmp"],
+  r06: ["Tìm theo vai trò của câu", ["Đọc từ đầu tiên của yêu cầu: a reason (⬅ vì), an example (📌 ví dụ), a warning (↔ nhưng)…", "Nhìn bản đồ chọn 1–2 đoạn có mạch đó", "Vào đoạn, tìm đúng câu giữ vai trò ấy, không tìm theo từ giống"], "lt4", "flow"],
+  r07: ["Nói ý chính trước khi xem heading", ["Rút và nối câu trong đoạn", "Nói một câu “đoạn này nói rằng…”", "Loại heading quá hẹp (chỉ một câu) và heading sai ý, giữ cái ôm cả đoạn"], "lt5", "main"],
+  r08: ["Nối đúng ý với đúng người", ["Khoanh tên, rút câu của từng người về khung", "Gặp he, she, they thì thay tên thật vào", "So khung đó với từng nhận định theo mảnh"], "lt3", "simp"],
+  r09: ["Nửa câu sau phải nối được về nghĩa lẫn ngữ pháp", ["Rút nửa câu đầu về khung, hỏi: còn thiếu gì, lý do, kết quả hay chi tiết?", "Tìm câu gốc trong bài, xem nó nối bằng quan hệ nào", "Loại đuôi đúng ngữ pháp nhưng sai quan hệ"], "lt4", "flow"],
+  r10: ["Tự trả lời rồi loại bẫy", ["Che A–D, tìm câu căn cứ, tự trả lời", "Loại từng câu và gọi tên bẫy: không nói, ngược, sai chỗ, nói quá", "Câu còn lại phải khớp câu trả lời của bạn"], "lt8", "trap"],
+  r11: ["Loại bẫy, giữ đúng số câu", ["Đáp án hay nằm ở các câu nối bằng “thêm nữa” trong cùng một đoạn", "Mỗi lựa chọn: chỉ tay được vào một câu trong bài mới giữ", "Dừng khi đủ số, kiểm tra không có hai lựa chọn cùng một ý"], "lt8", "trap"],
+  r12: ["Rút cả hai câu rồi đặt chồng lên nhau", ["Rút câu hỏi về khung, xem chỗ trống là chủ ngữ, tân ngữ hay chi tiết", "Rút câu trong bài về khung", "Đặt chồng: từ nằm đúng vị trí đó là đáp án"], "lt2", "simp"],
+  r13: ["Đọc tóm tắt như một mạch", ["Nối các câu trong bản tóm tắt: vì, nên, nhưng", "Đoạn tóm tắt nào ứng với đoạn nào trong bản đồ", "Từ điền vào phải giữ đúng mạch, không chỉ đúng ngữ pháp"], "lt4", "flow"],
+  r14: ["Sơ đồ chính là mạch bài", ["Mũi tên trong flow-chart = “nên” hoặc “rồi”", "Ghi chú cùng cấp = các câu nối bằng “thêm nữa”", "Tìm đoạn có đúng mạch đó trước khi tìm từ"], "lt4", "flow"],
+  r16: ["Trả lời bằng khung câu", ["Rút câu hỏi: hỏi ai, cái gì, bao nhiêu?", "Rút câu căn cứ về khung", "Lấy đúng mảnh trả lời, bỏ phần thêm để không quá số từ"], "lt2", "simp"],
+  r17: ["Cả bài thi theo bốn bước", ["Mỗi bài: đọc và ghi bản đồ trước, rồi mới làm câu hỏi", "Làm dạng theo thứ tự bài trước, dạng matching dựa vào bản đồ sau", "Kẹt câu nào thì quay lại đúng bước bị kẹt"], "lt9", null],
+  r26: ["Bài này chính là bước 1", ["Tách câu dài để lấy khung", "Có khung rồi mới nối với câu trước"], "lt2", "simp"]
+};
+(function () {
+  RL_GROUPS.splice(1, 0, ["linear", "Đọc theo Linearthinking", "Rút gọn câu, nối câu, nói ra ý chính rồi mới so với câu hỏi. Học phần này trước, mọi dạng câu hỏi phía sau đều dùng lại."]);
+  RL.splice(RL.findIndex(l => l.g !== "base"), 0, ...LN_LESSONS);
+  for (const [id, [t, steps]] of Object.entries(LN_KIND)) { const l = RL.find(x => x.id === id); if (l) { l.theory = gSec("Làm dạng này theo Linearthinking: " + t.toLowerCase(), `<ol class="ln-steps">${steps.map(x => `<li>${x}</li>`).join("")}</ol>`) + l.theory; } }
+  SUB_DESC["rTab:linear"] = "Rút gọn câu → nối câu → ý chính → bản đồ bài → so với câu hỏi, đi trọn 8 bài";
+  const _sm = subMenu; subMenu = function (key, items) { if (key === "rTab") { const i = items.findIndex(x => x[0] === "course"); items = items.slice(); items.splice(i + 1, 0, ["linear", "Đọc Linear", "mới", () => [lnRoom()]]); } return _sm(key, items); };
+  const toRoom = () => { UI.rTab = "linear"; UI.lnr = null; if (location.hash === "#reading") render(); else location.hash = "#reading"; window.scrollTo(0, 0); };
+  const roomCard = () => h("section", { class: "card row", style: "justify-content:space-between;gap:10px" }, h("div", { class: "stack", style: "gap:2px" }, h("b", null, "Đọc Linear: đi trọn một bài"), h("span", { class: "small muted" }, "Dắt từng đoạn, dựng bản đồ rồi trả lời câu hỏi.")), h("button", { class: "btn btn-primary", type: "button", onclick: toRoom }, "Vào đọc ›"));
+  const _rl = pageRL; pageRL = function (l) {
+    const n = _rl(l); if (UI.rSlice) return n; const at = n.lastElementChild; if (l.g === "linear") { if (l.lab) at.before(lnLab(...l.lab)); if (l.room) at.before(roomCard()); return n; }
+    const K = LN_KIND[l.id]; if (K) { if (K[3]) at.before(lnLab(K[3], K[3] === "simp" ? 2 : undefined)); else at.before(roomCard()); const t = RL.find(x => x.id === K[2]); if (t) at.before(h("p", { class: "small", style: "margin:0" }, "Chưa quen bước này? Học lại: ", h("a", { href: "#rl-" + t.id }, t.title))); } return n;
+  };
+  /* Bài trong kho: có lối vào đọc Linear, chấm xong hiện bản đồ bài để so */
+  const _rp = readingPractice; readingPractice = function (r) { const n = _rp(r); try { if (LN[r?.id] && !UI.rExam?.[r.id]?.on) { const st = UI.rState[r.id]; const c = st?.checked ? h("details", { class: "card", open: true }, h("summary", null, h("b", null, "Bản đồ bài và mạch từng đoạn")), h("div", { class: "stack", style: "gap:12px;margin-top:8px" }, r.paragraphs.map((_, k) => { const p = lnPar(r.id, k); return h("div", { class: "stack", style: "gap:4px" }, h("b", null, `${LET[k]}. ${p.m[0]}`), h("span", { class: "small muted" }, p.m[1]), lnChain(p)); }))) : h("p", { class: "small", style: "margin:0" }, "Muốn được dắt từng đoạn? ", h("button", { class: "btn btn-quiet small", type: "button", onclick: () => { UI.rSel = null; UI.rTab = "linear"; UI.lnr = { id: r.id, lv: lnDefLv(r), ph: "par", i: 0, sub: 0, st: {}, loc: {}, res: {} }; render(); window.scrollTo(0, 0); } }, "Đọc bài này theo Linear ›")); if (st?.checked) n.append(c); else (n.querySelector(".reading-grid") || n.lastElementChild).before(c); } } catch (e) { console.warn(e); } return n; };
+  /* Ôn thông minh: câu Linear làm sai hoặc đến hạn */
+  CO_SK.z = ["Đọc Linear", "🧭"];
+  const _sd = skDue; skDue = function (t = today()) { const out = _sd(t), S = lnS(), due = []; for (const [bag, kinds] of [["s", ["simp"]], ["f", ["flow"]], ["m", ["main"]], ["q", ["cmp", "trap"]]]) for (const [k, z] of Object.entries(S[bag])) if (z.due <= t) for (const kd of kinds) { const x = (kd === "simp" ? [...LN_LAB.simp.all(1), ...LN_LAB.simp.all(2)] : LN_LAB[kd].all()).find(y => y.k === k); if (x) { due.push([z.ok ? 1 : 0, { k: "z", kd, x, st: {} }]); break; } } due.sort((a, b) => a[0] - b[0]).slice(0, 2).forEach(d => out.push(d[1])); return out; };
+  const _dd = coDue; coDue = function (t = today()) { const d = _dd(t); try { d.z = skDue(t).filter(z => z.k === "z").length; } catch { d.z = 0; } return d; };
+  const _ag = coAgain; coAgain = it => it.k === "z" ? { ...it, st: {}, again: true, done: false } : _ag(it);
+  const _sv = coSave; coSave = function (it, ok, C) { if (it.k !== "z") return _sv(it, ok, C); lnMark(LN_LAB[it.kd].bag, it.x.k, ok); XP_CAP.review ??= 40; award("review", ok ? 3 : 1); addAct("reading", LN_LAB[it.kd].min); };
+  CO_VIEW.z = (it, mark, next) => h("div", { class: "stack", style: "gap:10px" }, h("span", { class: "small muted" }, LN_LAB[it.kd].t), LN_LAB[it.kd].node(it.x, it.st, ok => { it.st.ok = ok; mark(ok); render(); skShow(); }), it.done ? coNextBtn(it.ok, next) : null);
+  document.head.append(h("style", null, `.ln-sent{font-size:1.16rem;line-height:2.2;margin:0}.ln-t{border-radius:3px;padding:3px 4px;transition:opacity .12s}.ln-t[role=button]{cursor:pointer;box-shadow:inset 0 -1px 0 var(--line,#bbb)}.ln-t[role=button]:hover,.ln-t[role=button]:focus-visible{background:color-mix(in srgb,var(--accent) 14%,transparent);outline:none}.ln-t.cut{text-decoration:line-through;opacity:.45}.ln-t.core{background:var(--good-soft);box-shadow:inset 0 -3px 0 var(--good);font-weight:700}.ln-t.bad{background:var(--bad-soft);box-shadow:inset 0 -3px 0 var(--bad);font-weight:700}.ln-t.miss{text-decoration:underline dotted;text-underline-offset:4px}
+.ln-chain{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.ln-chain li{display:flex;gap:10px;align-items:baseline}.ln-rel{flex:none;min-width:104px;font-size:.84rem;font-weight:700;padding:2px 8px;border-radius:3px;background:var(--surface-2,#f2f1ec)}.ln-rel.rC{background:var(--bad-soft)}.ln-rel.rR,.ln-rel.rK{background:var(--warn-soft)}.ln-rel.rV,.ln-rel.rD{background:var(--accent-soft)}.ln-rel.rA{background:var(--good-soft)}
+.ln-pair{display:grid;gap:0;border:1.5px solid var(--line,#ccc)}.ln-pair p{margin:0;padding:12px 14px;font-family:var(--font-read,serif);font-size:1.08rem;line-height:1.7}.ln-join{justify-self:center;font-weight:700;padding:4px 14px;border:1.5px dashed var(--line,#999);background:var(--surface,#fff)}.ln-join.good{border:1.5px solid var(--good);background:var(--good-soft)}.ln-join.bad{border:1.5px solid var(--bad);background:var(--bad-soft)}
+.ln-rels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ln-rels .opt{display:grid;gap:2px;text-align:left;justify-items:start}@media (max-width:560px){.ln-rels{grid-template-columns:repeat(2,minmax(0,1fr))}.ln-rel{min-width:92px}}
+.ln-card{display:flex!important;justify-content:space-between;gap:10px;text-align:left;width:100%;align-items:center}.ln-card.cutc{opacity:.6}.ln-map{margin:0;padding-left:26px;display:grid;gap:6px}.ln-map li::marker{font-weight:700}.ln-steps{margin:0;padding-left:22px;display:grid;gap:6px}
+.ln-ev{margin:0;padding:10px 14px;border-left:4px solid var(--accent);background:var(--accent-soft);font-family:var(--font-read,serif);line-height:1.7}.ln-hit{background:var(--good-soft);color:inherit;box-shadow:inset 0 -2px 0 var(--good)}
+.ln-cmp{display:grid;gap:8px}.ln-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border:1.5px solid var(--line,#ccc)}.ln-row>span:first-child{font-weight:700}.ln-row.good{border-color:var(--good)}.ln-row.bad{border-color:var(--bad)}@media (max-width:640px){.ln-row{grid-template-columns:1fr}.ln-row>span+span{color:var(--muted)}}
+.ln-opt{display:grid;gap:6px;border:1.5px solid var(--line,#ccc);padding:10px 12px}.ln-opt.cut .ln-o span{text-decoration:line-through;opacity:.55}.ln-opt.right{border-color:var(--good);background:var(--good-soft)}.ln-o{all:unset;cursor:pointer;display:block}.ln-o:focus-visible{outline:2px solid var(--accent);outline-offset:4px}.ln-o:disabled{cursor:default}.ln-bk{text-align:left;font:inherit;color:inherit;cursor:pointer}`));
+})();
+
+/* ===== Trắc nghiệm kiểu mới =====
+   Thay vì chỉ bấm A/B/C, mỗi loại câu có một thao tác buộc phải nghĩ:
+   gap  = tự gõ từ trước, bí mới mở lựa chọn        spot = bấm đúng chỗ sai trong câu sai
+   lean = nghiêng bên nào và chắc tới đâu           elim = gạch từng câu sai, câu còn lại là đáp án
+   tf   = bài có nói không → khớp hay ngược          fill = điền từ như cũ
+   Câu sai hoặc chưa chắc được hỏi lại ở cuối theo kiểu khác: why = chọn lý do, fix = gõ lại câu sai cho đúng. Cơ sở: trắc nghiệm có khai độ chắc chắn giúp trả lời tốt hơn các câu mới liên quan (Sparck, Bjork và Bjork 2016). */
+const MQ_NAME = { gap: "Tự nhớ ra", spot: "Tìm chỗ sai", lean: "Nghiêng bên nào", elim: "Loại dần", tf: "Khớp hay ngược", fill: "Điền từ", why: "Nói lý do", fix: "Sửa lại câu" };
+const mqStat = () => (P.mq ||= {}), mqCount = (sk, conf, ok) => { if (!conf) return; const s = mqStat()[sk] ||= {}, c = s[conf] ||= [0, 0]; c[0]++; if (ok) c[1]++; };
+const mqTok = s => String(s).trim().split(/\s+/), mqKey = w => w.toLowerCase().replace(/[^a-z0-9'%]/g, "");
+/* Vị trí từ khác nhau giữa câu sai và câu đúng; thiếu từ thì tính hai từ sát chỗ thiếu */
+function mqDiff(bad, good) {
+  const d = skDiff(bad, good), idx = new Set(); let i = 0; d.a.forEach(([, ok], k) => { if (!ok) idx.add(k); });
+  /* chỗ câu đúng có thêm từ */
+  const A = mqTok(bad), B = mqTok(good); const a = d.a.map((x, k) => [x, k]).filter(x => x[0][1]).map(x => x[1]), b = d.b.map((x, k) => [x, k]).filter(x => x[0][1]).map(x => x[1]);
+  for (i = 0; i <= a.length; i++) { const pb = i ? b[i - 1] : -1, nb = i < b.length ? b[i] : B.length, pa = i ? a[i - 1] : -1, na = i < a.length ? a[i] : A.length; if (nb - pb > 1 && na - pa === 1) { if (pa >= 0) idx.add(pa); if (na < A.length) idx.add(na); } }
+  /* chỉ khác dấu câu */
+  if (!idx.size) A.forEach((w, k) => { if (w !== B[k]) idx.add(k); }); return { idx, same: d.same, n: idx.size };
+}
+function mqMode(e) {
+  if (e.t !== "choice") return "fill"; const o = e.opts, q = e.q, holes = (q.match(/_{2,}/g) || []).length;
+  if (o.length === 3 && o.every(x => /^(TRUE|FALSE|NOT GIVEN|YES|NO)$/.test(x))) return "tf";
+  if (holes === 1 && o.every(x => wc(x) <= 5)) return "gap";
+  if (o.length === 2 && /đúng/i.test(q) && !/nghĩa|chiều|thứ tự|hợp/i.test(q) && o.every(x => /^[A-Z“"]/.test(x.trim()) && wc(x) >= 4)) { const d = mqDiff(o[1 - e.a], o[e.a]); if (d.same >= 0.45 && d.n && d.n <= 5) return "spot"; }
+  return o.length === 2 ? "lean" : "elim";
+}
+/* Câu này gõ được không: lựa chọn phải là chữ thường gõ ra được, không phải ký hiệu “không điền” */
+const mqTypable = e => e.opts.every(o => /[A-Za-z]/.test(o) && !/[(/–—+]|không|bỏ trống/i.test(o));
+const mqSent = (q, w, cls) => { const [a, b] = q.split(/_{2,}/); return h("p", { class: "mq-s" }, a, w == null ? h("span", { class: "mq-hole" }, " ") : h("b", { class: "mq-w " + (cls || "") }, w), b); };
+const mqBtn2 = go => h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => go("s") }, "Chắc chắn"), h("button", { class: "btn", type: "button", onclick: () => go("m") }, "Chưa chắc"));
+
+/* Một câu. st giữ trạng thái; done({ ok, conf, ans }) gọi đúng một lần cho lần trả lời đầu */
+function mqNode(id, e, i, st, done, redo) {
+  const m = st.m ||= mqMode(e), fin = st.ok != null, R = { t: e.opts?.[e.a] }, end = (ok, conf, ans) => { st.ok = ok; st.conf = conf; st.ans = ans; done({ ok, conf, ans }); }; st.o ||= e.opts ? coShuf(e.opts.map((_, j) => j)) : null;
+  const chart = e.ds && typeof wdsById === "function" && wdsById(e.ds) ? h("details", { class: "ex-chart", open: true }, h("summary", { class: "small" }, "Biểu đồ của câu này: " + (wdsById(e.ds).title || "")), chartNode(wdsById(e.ds))) : null;
+  const why = () => h("div", { class: "note " + (st.ok ? "good" : "warn") + " stack", style: "gap:4px" }, h("b", null, st.ok ? st.conf === "m" ? "Đúng, dù bạn chưa chắc. Đọc lý do để lần sau chắc hơn." : "Đúng." : st.conf === "s" ? "Bạn chắc nhưng chưa đúng. Chỗ này cần nhớ nhất." : "Chưa đúng."), st.ok || ["gap", "spot", "why", "fix"].includes(m) ? null : h("span", null, "Đáp án: ", h("b", null, e.t === "choice" ? R.t : e.a[0])), h("span", { class: "small" }, e.why));
+  let body;
+  if (m === "gap") {
+    const nm = x => norm(String(x)), typable = mqTypable(e), stem = e.opts.reduce((a, o) => { let k = 0; while (k < a.length && a[k].toLowerCase() === (o[k] || "").toLowerCase()) k++; return a.slice(0, k); }).trim();
+    const chk = () => { const v = (st.txt || "").trim(); if (!v) { toast("Gõ thử một từ, hoặc mở lựa chọn."); return; } const lc = x => String(x).replace(/[’‘]/g, "'").trim(), hit = [x => lc(x), x => lc(x).toLowerCase(), nm].map(f => e.opts.map((o, k) => f(o) === f(v) ? k : -1).filter(k => k >= 0)).find(a => a.length) || []; if (hit.length !== 1) { st.open = true; st.msg = hit.length ? "Các lựa chọn viết rất giống nhau, xem kỹ rồi chọn." : `“${v}” không nằm trong các lựa chọn của câu này. Chọn một trong các từ dưới đây.`; render(); return; } end(hit[0] === e.a, "s", hit[0]); };
+    if (fin) body = [mqSent(e.q, R.t, "good"), !st.ok && st.ans != null ? h("p", { class: "small", style: "margin:0" }, "Bạn chọn: ", h("s", { class: "bad-t" }, e.opts[st.ans])) : null];
+    else if (st.open || !typable) body = [mqSent(e.q, st.put != null ? e.opts[st.put] : null), st.msg ? h("p", { class: "small", style: "margin:0" }, st.msg) : null, h("p", { class: "small muted", style: "margin:0" }, "Đặt từng từ vào câu rồi đọc cả câu lên."), h("div", { class: "row", style: "gap:8px" }, st.o.map((j, k) => h("button", { type: "button", class: "opt mq-k", "data-k": k + 1, "aria-pressed": String(st.put === j), onclick: () => { st.put = j; render(); } }, e.opts[j]))), st.put != null ? mqBtn2(c => end(st.put === e.a, st.open && typable && !st.msg && c === "s" ? "m" : c, st.put)) : null];
+    else { const [a, b] = e.q.split(/_{2,}/), inp = h("input", { type: "text", class: "co-in", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-label": "Từ còn thiếu", style: `width:${Math.max(7, Math.max(...e.opts.map(o => o.length)) + 2)}ch`, value: st.txt || "", oninput: ev => { st.txt = ev.target.value; }, onkeydown: ev => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); chk(); } } });
+      if (matchMedia("(pointer:fine)").matches) setTimeout(() => inp.isConnected && inp.focus({ preventScroll: true }), 40);
+      body = [h("p", { class: "mq-s" }, a, inp, b), h("p", { class: "small muted", style: "margin:0" }, "Tự gõ trước khi xem lựa chọn. Nhớ ra được mới là biết.", stem.length >= 3 ? h("span", null, " Gợi ý: từ cần điền bắt đầu bằng “", h("b", null, stem), "…”.") : null), h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: chk }, "Kiểm tra"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { st.open = true; render(); } }, "Cho xem lựa chọn"))]; }
+  } else if (m === "spot") {
+    const bad = 1 - e.a, D = mqDiff(e.opts[bad], e.opts[e.a]);
+    const tap = (j, k) => { if (fin) return; st.tap = [j, k]; const okS = j === bad; st.hit = okS && D.idx.has(k); end(okS, okS && !st.hit ? "m" : "s", okS ? e.a : bad); };
+    body = [h("p", { style: "margin:0" }, "Một câu đúng, một câu sai. ", h("b", null, "Bấm vào đúng chỗ sai."), /^Câu (nào )?đúng\??$/i.test(e.q.trim()) ? null : h("span", { class: "small muted" }, " (" + e.q + ")")), h("div", { class: "stack", style: "gap:10px" }, st.o.map(j => h("p", { class: "mq-sent" + (fin ? j === e.a ? " good" : " bad" : "") }, mqTok(e.opts[j]).flatMap((w, k) => [h("span", { class: "rd-w" + (fin && j === bad && D.idx.has(k) ? " wrong" : "") + (fin && st.tap && st.tap[0] === j && st.tap[1] === k ? " pick" : ""), role: fin ? null : "button", tabindex: fin ? null : "0", onclick: () => tap(j, k), onkeydown: ev => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); tap(j, k); } } }, w), " "])))),
+      fin ? h("p", { class: "small", style: "margin:0" }, st.ok ? st.hit ? "Bấm trúng chỗ sai." : "Đúng câu sai rồi, nhưng chỗ sai là phần tô đỏ." : "Câu bạn bấm là câu đúng. Câu kia mới sai, ở phần tô đỏ.") : null];
+  } else if (m === "tf") {
+    const mm = /^(.*?“[^”]+”[^“]*)Câu[^:]*:\s*(.*)$/s.exec(e.q), yes = e.opts.find(o => /TRUE|YES/.test(o)), no = e.opts.find(o => /FALSE|^NO$/.test(o)), ng = "NOT GIVEN", go = v => end(e.opts.indexOf(v) === e.a, null, e.opts.indexOf(v));
+    body = [mm ? h("div", { class: "ln-pair" }, h("p", null, h("span", { class: "small muted" }, "Bài: "), mm[1].replace(/^Bài:\s*/, "").trim()), h("p", null, h("span", { class: "small muted" }, "Câu hỏi: "), h("b", null, mm[2]))) : h("p", { class: "mq-s" }, e.q),
+      fin ? h("p", { style: "margin:0" }, "Bạn trả lời ", h("b", { class: st.ok ? "good-t" : "bad-t" }, e.opts[st.ans]), ".") : !st.s1 ? [h("p", { style: "margin:0" }, h("b", null, "1. "), "Bài có nói tới đúng điều câu hỏi hỏi không?"), h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => { st.s1 = 1; render(); } }, "Có nói"), h("button", { class: "btn", type: "button", onclick: () => go(ng) }, "Không nói"))]
+        : [h("p", { style: "margin:0" }, h("b", null, "2. "), "Vậy bài nói khớp hay ngược với câu hỏi?"), h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => go(yes) }, "Khớp → " + yes), h("button", { class: "btn", type: "button", onclick: () => go(no) }, "Ngược → " + no), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { st.s1 = 0; render(); } }, "‹ Nghĩ lại"))]];
+  } else if (m === "lean") {
+    body = [h("p", { class: "mq-s" }, e.q), h("div", { class: "mq-lean" }, st.o.map(j => h("div", { class: "mq-side" + (fin ? j === e.a ? " good" : j === st.ans ? " bad" : "" : "") }, h("p", { style: "margin:0" }, e.opts[j]), fin ? j === st.ans ? h("span", { class: "chip" }, "Bạn chọn" + (st.conf === "s" ? ", chắc" : ", hơi nghiêng")) : null : h("div", { class: "row", style: "gap:6px" }, h("button", { class: "btn small btn-primary", type: "button", onclick: () => end(j === e.a, "s", j) }, "Chắc là câu này"), h("button", { class: "btn small", type: "button", onclick: () => end(j === e.a, "m", j) }, "Hơi nghiêng")))))];
+  } else if (m === "why") {
+    body = [h("p", { class: "mq-s" }, e.q), h("p", { style: "margin:0" }, "Đáp án là ", h("b", null, R.t), ". ", h("b", null, "Vì sao?")), h("div", { class: "stack", style: "gap:8px" }, st.whys.map((w, k) => h("button", { type: "button", class: "opt ln-card mq-k" + (fin ? w === e.why ? " right" : k === st.ans ? " wrong" : "" : ""), "data-k": k + 1, disabled: fin || null, onclick: () => end(w === e.why, null, k) }, h("span", null, w))))];
+  } else if (m === "fix") {
+    const bad = e.opts[1 - e.a], good = e.opts[e.a], tight = x => mqTok(x).join(" ").toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?]$/, ""), punct = norm(bad) === norm(good); st.txt ??= bad;
+    const chk = () => { if (tight(st.txt) === tight(bad)) { toast("Câu này còn nguyên lỗi. Sửa đã nhé."); return; } end(punct ? tight(st.txt) === tight(good) : norm(st.txt) === norm(good), null, st.txt); }, inp = h("input", { type: "text", class: "fillin mq-fill", style: "max-width:none", autocomplete: "off", spellcheck: "false", "aria-label": "Câu đã sửa", value: st.txt, disabled: fin || null, oninput: ev => { st.txt = ev.target.value; }, onkeydown: ev => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); chk(); } } });
+    body = [h("p", { style: "margin:0" }, "Câu này đang sai. ", h("b", null, "Sửa ngay trong ô cho đúng.")), inp, fin ? st.ok ? null : [skDiffNode(st.txt, good), h("p", { style: "margin:0" }, "Câu đúng: ", h("b", null, good))] : h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: chk }, "Kiểm tra"))];
+  } else if (m === "elim") {
+    const X = st.cut ||= {}, left = st.o.filter(j => !X[j]);
+    body = [h("p", { class: "mq-s" }, e.q), fin ? null : h("p", { class: "small muted", style: "margin:0" }, left.length > 1 ? `Gạch câu bạn biết là sai. Còn ${left.length} câu.` : "Còn một câu. Bạn chắc tới đâu? (Bấm câu đã gạch để lấy lại.)"), h("div", { class: "stack", style: "gap:8px" }, st.o.map((j, k) => h("button", { type: "button", class: "opt ln-card mq-k" + (fin ? j === e.a ? " right" : j === st.ans ? " wrong" : " mq-cut" : X[j] ? " mq-cut" : ""), "data-k": k + 1, disabled: fin || null, "aria-pressed": String(!!X[j]), onclick: () => { if (X[j]) X[j] = false; else if (left.length > 1) X[j] = true; render(); } }, h("span", null, e.opts[j]), fin ? null : h("span", { class: "small muted", "aria-hidden": "true" }, X[j] ? "↺" : left.length > 1 ? "✕ gạch" : "")))), !fin && left.length === 1 ? mqBtn2(c => end(left[0] === e.a, c, left[0])) : null];
+  } else {
+    const chk = () => { if (!String(st.txt || "").trim()) { toast("Điền đáp án đã nhé."); return; } end(exRight(e, st.txt), "s", st.txt); }, inp = h("input", { type: "text", class: "fillin mq-fill", autocomplete: "off", spellcheck: "false", "aria-label": "Câu trả lời", placeholder: "Gõ câu trả lời rồi Enter", value: st.txt || "", disabled: fin || null, oninput: ev => { st.txt = ev.target.value; }, onkeydown: ev => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); chk(); } } });
+    if (!fin && matchMedia("(pointer:fine)").matches) setTimeout(() => inp.isConnected && inp.focus({ preventScroll: true }), 40);
+    body = [h("p", { class: "mq-s" }, e.q), inp, fin ? !st.ok && wc(st.txt) > 2 && wc(e.a[0]) > 2 ? skDiffNode(st.txt, e.a[0]) : null : h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: chk }, "Kiểm tra"))];
+  }
+  return h("div", { class: "stack mq", style: "gap:12px" }, chart, body, fin ? why() : null);
+}
+
+/* Hỏi lại bằng kiểu khác lần đầu */
+function mqAgain(l, i) {
+  const e = l.ex[i], m = mqMode(e); if (m === "spot") return { m: "fix" }; if (!["lean", "elim", "tf"].includes(m)) return {};
+  const ds = coShuf([...new Set(l.ex.filter((x, k) => k !== i && x.why && x.why !== e.why).map(x => x.why))]).slice(0, 2); return ds.length < 2 || !e.why ? {} : { m: "why", whys: coShuf([e.why, ...ds]) };
+}
+
+/* ----- Cả bài: từng câu một, cuối bài hỏi lại câu sai và câu chưa chắc ----- */
+const mqView = () => { try { return localStorage.getItem("mq-list") === "1"; } catch { return !!UI.mqList; } }, mqSetView = v => { UI.mqList = v; try { localStorage.setItem("mq-list", v ? "1" : "0"); } catch {} };
+function mqPlayer(l, sk, onFinish) {
+  const ST = (UI.mq ||= {})[l.id] ||= { q: l.ex.map((_, i) => ({ i, st: {} })), p: 0, first: {}, combo: 0, best: 0 }, it = ST.q[ST.p], N = l.ex.length;
+  const nAns = Object.keys(ST.first).length, dots = h("div", { class: "mq-dots", role: "img", "aria-label": `Đã làm ${nAns}/${N}` }, l.ex.map((_, i) => h("i", { class: ST.first[i] ? ST.first[i].ok ? ST.first[i].conf === "m" ? "mid" : "ok" : "no" : it && it.i === i ? "cur" : "" })));
+  if (!it) {
+    const F = Object.entries(ST.first).map(([i, f]) => ({ i: +i, ...f })), ok = F.filter(f => f.ok).length, pass = Math.ceil(N * 0.6), sureNo = F.filter(f => !f.ok && f.conf === "s"), mid = F.filter(f => f.ok && f.conf === "m"), sure = F.filter(f => f.conf === "s"), txt = i => l.ex[i].q.replace(/_{2,}/, "[" + (l.ex[i].t === "choice" ? l.ex[i].opts[l.ex[i].a] : l.ex[i].a[0]) + "]");
+    return h("div", { class: "stack", style: "gap:12px" }, dots, h("div", { class: "row", style: "gap:14px;align-items:baseline" }, h("span", { class: "band-big" }, `${ok}/${N}`), h("span", { class: "muted" }, "đúng ngay lần đầu" + (ST.best >= 3 ? ` · chuỗi dài nhất ${ST.best} câu` : ""))),
+      h("p", { class: "note " + (ok >= pass ? "good" : "warn"), style: "margin:0" }, ok >= pass ? "Đã qua bài." : `Cần đúng ngay ${pass} câu để qua bài. Đọc lại phần giải thích rồi làm lại nhé.`),
+      sure.length >= 3 ? h("p", { style: "margin:0" }, `Khi bạn nói “chắc”, bạn đúng ${sure.filter(f => f.ok).length}/${sure.length} lần.`) : null,
+      sureNo.length ? h("div", { class: "stack", style: "gap:4px" }, h("b", { class: "bad-t" }, "Chắc mà sai (nhớ kỹ nhất)"), h("ul", { class: "gex" }, sureNo.map(f => h("li", null, txt(f.i), h("div", { class: "small muted" }, l.ex[f.i].why))))) : null,
+      mid.length ? h("details", null, h("summary", null, `Đúng nhưng chưa chắc (${mid.length})`), h("ul", { class: "gex" }, mid.map(f => h("li", null, txt(f.i), h("div", { class: "small muted" }, l.ex[f.i].why))))) : null,
+      h("div", { class: "row" }, h("button", { class: "btn" + (ok >= pass ? "" : " btn-primary"), type: "button", onclick: () => { delete UI.mq[l.id]; UI.ex[l.id] = { ans: {}, checked: false }; render(); } }, "Làm lại cả bài"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { mqSetView(true); render(); } }, "Xem lại dạng danh sách")));
+  }
+  const e = l.ex[it.i], next = () => { ST.p++; if (!ST.told && Object.keys(ST.first).length === N && !ST.q[ST.p]) { ST.told = true; onFinish(ST); } render(); };
+  const done = r => { if (!it.redo) { ST.first[it.i] = r; mqCount(sk, r.conf, r.ok); ST.combo = r.ok ? ST.combo + 1 : 0; ST.best = Math.max(ST.best, ST.combo); } if ((!r.ok || r.conf === "m" && !it.redo) && !(it.redo > 2)) ST.q.push({ i: it.i, st: it.redo ? {} : mqAgain(l, it.i), redo: (it.redo || 0) + 1 }); saveProfile(); render(); skShow(); };
+  return h("div", { class: "stack", style: "gap:14px" }, h("div", { class: "row", style: "justify-content:space-between" }, dots, h("span", { class: "small muted" }, ST.combo >= 3 && !it.redo ? `🔥 ${ST.combo} câu liền` : "")), h("div", { class: "row", style: "gap:8px" }, h("span", { class: "chip acc" }, MQ_NAME[it.st.m || mqMode(e)]), it.redo ? h("span", { class: "chip warn" }, "Hỏi lại") : h("span", { class: "small muted" }, `Câu ${it.i + 1}/${N}`)), mqNode(l.id, e, it.i, it.st, done, it.redo), it.st.ok != null ? h("div", { class: "row" }, h("button", { class: "btn btn-primary co-next", type: "button", onclick: next }, "Tiếp ›")) : null);
+}
+/* Gắn vào khối luyện tập có sẵn: giữ nguyên cách chấm và qua bài của trang, chỉ thay phần làm bài */
+function mqMount(n, l, sk) {
+  const sec = n.querySelector("#ls-practice"); if (!sec || !l.ex?.length) return; const st = UI.ex[l.id] ||= { ans: {}, checked: false }, kids = [...(sec.querySelector(".wsplit > .stack") || sec).children].filter(x => x.tagName !== "H2" && !x.classList.contains("sec-h")), host = sec.querySelector(".wsplit > .stack") || sec;
+  const list = mqView(), sw = h("div", { class: "row", style: "gap:6px" }, [[false, "Từng câu"], [true, "Danh sách"]].map(([v, t]) => h("button", { type: "button", class: "opt small", "aria-pressed": String(list === v), onclick: () => { mqSetView(v); render(); } }, t)));
+  if (list) { (kids[0] || host.lastElementChild).before(sw); return; }
+  kids.forEach(k => { k.hidden = true; }); const chk = [...sec.querySelectorAll("button")].find(b => b.textContent.trim() === "Kiểm tra");
+  host.append(sw, mqPlayer(l, sk, ST => { st.ans = Object.fromEntries(Object.entries(ST.first).map(([i, f]) => [i, f.ans])); l.ex.forEach((e, i) => { if (e.t !== "choice" && ST.first[i]?.ok) st.ans[i] = e.a[0]; }); chk?.click(); }));
+}
+
+/* =================== ĐỌC và NGHE: gạch đáp án, khai độ chắc =================== */
+const mqConf = (box, i, sk) => { const C = box.conf ||= {}; return h("div", { class: "mq-conf", role: "group", "aria-label": "Độ chắc" }, [["s", "Chắc"], ["m", "Còn ngờ"]].map(([k, t]) => h("button", { type: "button", "aria-pressed": String(C[i] === k), onclick: ev => { C[i] = C[i] === k ? null : k; ev.currentTarget.parentNode.querySelectorAll("button").forEach((b, q) => b.setAttribute("aria-pressed", String(C[i] === "sm"[q]))); } }, t))); };
+function mqStrike(btns, cut, key, onCut) { btns.forEach((b, j) => { const k = key + ":" + j, x = h("button", { type: "button", class: "mq-x", "aria-label": "Gạch lựa chọn này", title: "Gạch lựa chọn này", onclick: ev => { ev.preventDefault(); ev.stopPropagation(); cut[k] = !cut[k]; w.classList.toggle("mq-cut", !!cut[k]); x.textContent = cut[k] ? "↺" : "✕"; if (cut[k]) onCut?.(j); } }, cut[k] ? "↺" : "✕"), w = h("div", { class: "mq-ow" + (cut[k] ? " mq-cut" : "") }); b.replaceWith(w); w.append(b, x); }); }
+
+/* =================== TỪ VỰNG: đổi cách hỏi =================== */
+/* type gõ từ · spell xếp chữ cái · think nghĩ nghĩa trước rồi mới mở · none có thể không có đáp án nào đúng · mc như cũ */
+function vrMode(q) {
+  if (q.mode) return q.mode; const w = q.it.w, plain = /^[a-z][a-z-]{2,13}$/.test(w), r = Math.random();
+  if (q.kind === "w2vi") q.mode = r < 0.5 ? "think" : r < 0.75 ? "none" : "mc"; else if (q.kind === "hear") q.mode = plain && r < 0.4 ? "type" : "mc"; else q.mode = plain && r < 0.35 ? "type" : plain && w.length >= 4 && w.length <= 10 && r < 0.6 ? "spell" : "mc";
+  if (q.mode === "none") { const real = Math.random() < 0.35, o = q.opts.slice(); if (real) o.splice(o.findIndex(x => x.ok), 1, { t: "Không có nghĩa nào đúng", ok: true, none: true }); else o.splice(o.findIndex(x => !x.ok), 1, { t: "Không có nghĩa nào đúng", ok: false, none: true }); const z = o.findIndex(x => x.none), t = o.splice(z, 1)[0]; q.opts = [...o, t]; }
+  return q.mode;
+}
+const vrDist = (a, b) => { const D = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 0; j <= b.length; j++) D[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { D[i][j] = Math.min(D[i - 1][j] + 1, D[i][j - 1] + 1, D[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) D[i][j] = Math.min(D[i][j], D[i - 2][j - 2] + 1); } return D[a.length][b.length]; };
+function vrAsk(q, picked, choose) {
+  const m = vrMode(q), w = q.it.w, OK = q.opts.find(o => o.ok), mc = () => h("div", { class: "vr-opts" }, q.opts.map((o, k) => h("button", { type: "button", class: "vr-o" + (picked ? (o.ok ? " right" : o === picked ? " wrong" : "") : "") + (o.none ? " vr-none" : ""), disabled: picked || null, onclick: () => choose(o) }, h("span", { class: "vr-k" }, k + 1), o.t)));
+  const open = h("button", { class: "btn btn-quiet small", type: "button", onclick: () => { q.mode = "mc"; render(); } }, "Cho xem lựa chọn");
+  if (picked || m === "mc") { q.live = true; if (picked?.typed != null) return h("p", { style: "margin:0;text-align:center;font-size:1.2rem" }, h("b", { class: picked.ok ? "good-t" : "bad-t" }, picked.typed), picked.ok ? " ✓" : [" → ", h("b", { class: "good-t" }, w)]); return mc(); }
+  if (m === "none") { q.live = true; return h("div", { class: "stack", style: "gap:8px;width:100%;align-items:center" }, h("span", { class: "small muted" }, "Cẩn thận: có thể không có nghĩa nào đúng."), mc()); }
+  if (m === "think") { q.live = !!q.shown; return q.shown ? mc() : h("div", { class: "stack", style: "gap:8px;align-items:center" }, h("span", { class: "small muted" }, "Nói nghĩa trong đầu trước đã."), h("button", { class: "btn btn-primary vr-show", type: "button", onclick: () => { q.shown = true; render(); } }, "Nghĩ xong, mở lựa chọn")); }
+  q.live = false;
+  const go = v => { v = String(v).trim().toLowerCase(); if (!v) return; if (v === w.toLowerCase() || vrKey(v) === vrKey(w)) return choose({ ...OK, ok: true, typed: v }); if (w.length >= 5 && !q.near && vrDist(v, w.toLowerCase()) === 1) { q.near = v; render(); return; } choose({ t: v, ok: false, typed: v }); };
+  if (m === "type") { const inp = h("input", { type: "text", class: "fc-input", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-label": "Gõ từ tiếng Anh", placeholder: w[0] + "•".repeat(w.length - 1), value: q.txt || "", oninput: e => { q.txt = e.target.value; }, onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); go(q.txt || ""); } } }); if (matchMedia("(pointer:fine)").matches) setTimeout(() => inp.isConnected && inp.focus({ preventScroll: true }), 30);
+    return h("div", { class: "stack", style: "gap:8px;align-items:center;width:100%" }, h("span", { class: "small muted" }, `Gõ từ đó (bắt đầu bằng “${w[0]}”, ${w.length} chữ cái)`), h("div", { class: "fc-ask" }, inp, h("button", { class: "btn btn-primary", type: "button", onclick: () => go(q.txt || "") }, "Kiểm tra")), q.near ? h("span", { class: "small bad-t" }, "Gần đúng, sai một chữ cái. Sửa lại rồi kiểm tra.") : null, open); }
+  const T = q.tiles ||= (() => { let t = [...w].map((c, i) => i); do t = vrShuf(t); while (t.map(i => w[i]).join("") === w); return t; })(), Pp = q.put ||= [];
+  const add = i => { Pp.push(i); if (Pp.length === w.length) { const v = Pp.map(z => w[z]).join(""); if (v === w) return choose({ ...OK, ok: true, typed: v }); if (!q.near) { q.near = v; q.put = []; render(); return; } return choose({ t: v, ok: false, typed: v }); } render(); };
+  return h("div", { class: "stack", style: "gap:10px;align-items:center;width:100%" }, h("span", { class: "small muted" }, "Xếp chữ cái thành từ đúng"), h("div", { class: "mq-slots" }, [...w].map((_, k) => h("button", { type: "button", class: "mq-slot", disabled: Pp[k] == null || null, "aria-label": "Bỏ chữ " + (k + 1), onclick: () => { Pp.splice(k, 1); render(); } }, Pp[k] != null ? w[Pp[k]] : ""))), h("div", { class: "row", style: "gap:6px;justify-content:center" }, T.map(i => h("button", { type: "button", class: "opt mq-tile", disabled: Pp.includes(i) || null, onclick: () => add(i) }, w[i]))), q.near ? h("span", { class: "small bad-t" }, `“${q.near}” chưa đúng. Thử thêm một lần.`) : null, open);
+}
+
+/* =================== GẮN VÀO APP =================== */
+(function () {
+  const _pl = pageLesson; pageLesson = function (l) { const n = _pl(l); try { mqMount(n, l, "g"); } catch (e) { console.warn(e); } return n; };
+  const _rl = pageRL; pageRL = function (l) { const n = _rl(l); try { if (!UI.rSlice) mqMount(n, l, "r"); } catch (e) { console.warn(e); } return n; };
+  const _wl = pageWL; pageWL = function (l) { const n = _wl(l); try { mqMount(n, l, "w"); } catch (e) { console.warn(e); } return n; };
+  /* Ôn thông minh: câu ngữ pháp dùng cùng cách hỏi */
+  CO_VIEW.g = (it, mark, next) => { const e = it.l.ex[it.i]; it.mst ||= {}; return h("div", { class: "stack", style: "gap:10px" }, mqNode(it.l.id, e, it.i, it.mst, r => { mqCount("g", r.conf, r.ok); it.st.ans[it.i] = r.ans; it.st.checked = true; mark(r.ok); render(); skShow(); }), it.mst.ok != null ? [h("p", { class: "small", style: "margin:0" }, "Thuộc bài: ", h("a", { href: "#lesson-" + it.l.id }, it.l.title)), coNextBtn(it.ok, next)] : null); };
+  const _ag = coAgain; coAgain = it => { const x = _ag(it); if (it.k === "g") { x.mst = null; } return x; };
+  /* Đọc: câu chọn đáp án có nút gạch và khai độ chắc; chấm xong chỉ ra bẫy và câu căn cứ */
+  const _rq = rqNode; rqNode = function (r, q, i, st) {
+    const n = _rq(r, q, i, st); try {
+      const exam = UI.rExam?.[r.id]?.on, box = n.querySelector(".opts"), key = RB.some(b => b.id === r.id) ? r.id + ":" + i : null; if (!box || st.noConf) return n;
+      if (!st.checked) { if (q.type === "mc" || q.type === "pick") mqStrike([...box.children], st.cut ||= {}, String(i)); if (!exam && q.type !== "pick") box.after(mqConf(st, i, "r")); return n; }
+      if (st.conf?.[i] && !st.cnt?.[i]) { (st.cnt ||= {})[i] = 1; mqCount("r", st.conf[i], rRight(q, st.ans[i])); }
+      if (st.conf?.[i] === "s" && !rRight(q, st.ans[i])) n.append(h("p", { class: "small bad-t", style: "margin:0 0 0 34px" }, "Câu này bạn đã chắc mà vẫn sai. Xem kỹ chỗ khác nhau."));
+      if (key && q.type === "mc" && LN_TRAP[key]) n.append(h("ul", { class: "gex small", style: "margin:4px 0 0 34px" }, Object.entries(LN_TRAP[key]).map(([L, [t, w]]) => h("li", null, h("b", null, L + ". " + LN_TR[t][0] + ": "), w))));
+      if (key && LN_CMP[key]) n.append(h("details", { style: "margin-left:34px" }, h("summary", { class: "small" }, "So từng mảnh với bài"), h("div", { class: "tbl" }, h("table", null, LN_CMP[key].map(([a, b, s]) => h("tr", null, h("td", null, a), h("td", null, h("b", null, s === "=" ? "=" : s === "x" ? "≠" : "?")), h("td", null, b)))))));
+      if (q.ev) n.append(h("button", { class: "btn btn-quiet small", type: "button", style: "margin-left:26px;align-self:flex-start", onclick: ev => { const P0 = [...document.querySelectorAll(".passage p")].find(p => p.textContent.includes(q.ev)); if (!P0) { toast("Không thấy câu căn cứ trên trang này."); return; } document.querySelectorAll("mark.ln-hit").forEach(m => { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize(); }); const W = document.createTreeWalker(P0, 4), rg = document.createRange(); let t, off = 0, s0 = P0.textContent.indexOf(q.ev), e0 = s0 + q.ev.length, okS = false; while ((t = W.nextNode())) { const L = t.length; if (!okS && s0 < off + L) { rg.setStart(t, s0 - off); okS = true; } if (e0 <= off + L) { rg.setEnd(t, e0 - off); break; } off += L; } const m = h("mark", { class: "ln-hit" }); m.append(rg.extractContents()); rg.insertNode(m); m.scrollIntoView({ behavior: "smooth", block: "center" }); } }, "Chỉ câu căn cứ trong bài"));
+    } catch (e) { console.warn(e); } return n; };
+  /* Nghe: chỉ ở chế độ luyện, không ở đề thi */
+  const _lq = lsQuestions; lsQuestions = function (s, st, done) {
+    const n = _lq(s, st, done); try { if (!st.id || st.exam) return n; const groups = [...n.querySelectorAll(".ls-group")]; s.qs.forEach((g, gi) => { if (g.type !== "mcq" || !groups[gi]) return; const items = [...groups[gi].lastElementChild.children]; g.items.forEach((it, k) => { const el = items[k], ol = el?.children[1]; if (!ol) return; if (!done) { mqStrike([...ol.children], st.cut ||= {}, String(it.n)); ol.after(mqConf(st, it.n, "l")); } else if (st.conf?.[it.n]) { const ok = lsCheck(g, it, st.ans[it.n]); if (!st.cnt?.[it.n]) { (st.cnt ||= {})[it.n] = 1; mqCount("l", st.conf[it.n], ok); } if (st.conf[it.n] === "s" && !ok) el.append(h("span", { class: "small bad-t" }, "Bạn đã chắc mà sai. Nghe lại đúng câu này trong lời thoại.")); if (st.conf[it.n] === "m" && ok) el.append(h("span", { class: "small muted" }, "Đúng nhưng còn ngờ: nghe lại một lần cho chắc.")); } }); }); } catch (e) { console.warn(e); } return n; };
+  /* Trang Ôn thông minh: cho biết mình đoán đúng tới đâu */
+  const _pc = pageCoach; pageCoach = function () { const n = _pc(); try { if (!UI.co) { const NM = { g: "Ngữ pháp", r: "Đọc", w: "Viết", l: "Nghe" }, rows = Object.entries(mqStat()).filter(([k, s]) => NM[k] && (s.s?.[0] || 0) + (s.m?.[0] || 0) >= 5); if (rows.length) { const pc = c => c?.[0] ? `${Math.round(c[1] / c[0] * 100)}% (${c[1]}/${c[0]})` : "–"; n.insertBefore(h("section", { class: "card stack", style: "gap:8px" }, h("h3", null, "Bạn biết mình biết tới đâu"), h("div", { class: "tbl" }, h("table", null, h("tr", null, ["", "Khi nói chắc, đúng", "Khi còn ngờ, đúng"].map(x => h("th", null, x))), rows.map(([k, s]) => h("tr", null, h("th", { scope: "row" }, NM[k]), h("td", null, pc(s.s)), h("td", null, pc(s.m)))))), h("p", { class: "small muted", style: "margin:0" }, "Cột đầu thấp nghĩa là đang có chỗ hiểu sai mà không biết. Cột sau cao nghĩa là bạn biết nhiều hơn mình tưởng.")), n.lastElementChild); } } } catch (e) { console.warn(e); } return n; };
+  document.addEventListener("keydown", e => { if (e.target.closest?.("input,textarea,select") || e.ctrlKey || e.metaKey || e.altKey) return; const k = +e.key; if (k >= 1 && k <= 9) { const b = document.querySelector(`.mq .mq-k[data-k="${k}"]:not(:disabled), .ln-lab .ln-rels [data-k="${k}"]:not(:disabled)`); if (b) { e.preventDefault(); b.click(); } } else if (e.key === "Enter" && UI.route !== "coach" && !e.target.closest?.("button,a,[role=button]")) { const b = document.querySelector(".mq ~ .row .co-next, .ln-lab .co-next"); if (b) { e.preventDefault(); b.click(); } } });
+  document.head.append(h("style", null, `.mq-s{font-size:1.24rem;line-height:1.9;margin:0}.mq-hole{display:inline-block;min-width:4.5em;border-bottom:2px solid var(--edge,#111)}.mq-w{border-bottom:2px solid var(--edge,#111);padding:0 4px}.mq-w.good{color:var(--good);border-color:var(--good)}
+.mq-dots{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.mq-dots i{width:16px;height:8px;background:var(--line,#ccc);border-radius:2px}.mq-dots .ok{background:var(--good)}.mq-dots .mid{background:var(--warn)}.mq-dots .no{background:var(--bad)}.mq-dots .cur{background:var(--ink,#111)}
+.mq-sent{margin:0;padding:12px 14px;border:1.5px solid var(--line,#ccc);font-size:1.14rem;line-height:2}.mq-sent.good{border-color:var(--good)}.mq-sent.bad{border-color:var(--bad)}
+.mq-lean{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media (max-width:560px){.mq-lean{grid-template-columns:1fr}}.mq-side{display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:14px;border:1.5px solid var(--line,#ccc)}.mq-side.good{border-color:var(--good);background:var(--good-soft)}.mq-side.bad{border-color:var(--bad);background:var(--bad-soft)}
+.mq-cut>span:first-child,.mq-ow.mq-cut>.opt,.mq-ow.mq-cut>.ls-opt{text-decoration:line-through;opacity:.5}.mq-ow{display:flex;gap:6px;align-items:stretch}.mq-ow>:first-child{flex:1;min-width:0}.ls-group .mq-ow{max-width:520px}@media (max-width:959px){body.workmode .reading-grid>*{position:static;height:auto}}.mq-x{flex:none;width:36px;min-height:36px;border:1.5px solid var(--line,#ccc);background:transparent;color:var(--muted);cursor:pointer;font:inherit}.mq-x:hover,.mq-x:focus-visible{border-color:var(--edge,#111);color:var(--ink)}
+.mq-conf{display:inline-flex;gap:0;margin:8px 0 0 34px}.ls-group .mq-conf{margin:4px 0 0;align-self:flex-start}.mq-conf button{font:inherit;font-size:.84rem;padding:5px 12px;border:1.5px solid var(--line,#ccc);background:transparent;color:var(--muted);cursor:pointer}.mq-conf button+button{border-left:0}.mq-conf button[aria-pressed=true]{background:var(--ink,#111);color:var(--surface,#fff);border-color:var(--ink,#111)}
+.mq-slots{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}.mq-slot{width:34px;height:42px;border:0;border-bottom:3px solid var(--edge,#111);background:var(--surface-2,#f2f1ec);font:inherit;font-size:1.3rem;font-weight:700;color:inherit;cursor:pointer}.mq-tile{min-width:42px;min-height:44px;font-size:1.15rem;font-weight:700}.vr-none{border-style:dashed!important;grid-column:1/-1}.mq-fill{width:100%;max-width:560px}`));
 })();
 
 </script>
