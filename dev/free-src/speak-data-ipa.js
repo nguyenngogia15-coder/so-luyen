@@ -113,7 +113,7 @@ const PR_STAGES = [
   ] },
   { id: "c2", name: "Âm khó với người Việt", sub: "Tiếng Việt không có hoặc dễ lẫn", lessons: [
     { id: "th", t: "/θ/ think và /ð/ this", ph: ["TH", "DH"],
-      how: "Đưa đầu lưỡi ra giữa hai hàm răng (thè nhẹ ra ngoài một chút), thổi hơi qua khe giữa lưỡi và răng trên. /θ/: không rung, chỉ có hơi. /ð/: có rung.",
+      how: "Đưa đầu lưỡi ra giữa hai hàm răng (thè nhẹ ra ngoài một chút), thổi hơi qua khe giữa lưỡi và răng trên. /θ/: không rung, chỉ có hơi. /ð/: có rung. Tự kiểm tra: soi gương phải thấy đầu lưỡi.",
       img: "Thè lưỡi như con rắn rồi thổi. Soi gương: phải thấy đầu lưỡi.",
       trap: "Đọc /θ/ thành “th” tiếng Việt, /t/ hoặc /s/ (think thành “tinh/sinh”); đọc /ð/ thành “đ” (this thành “đít”).",
       pairs: [["think", "sink"], ["thin", "tin"], ["three", "tree"], ["then", "den"], ["they", "day"]],
@@ -134,7 +134,7 @@ const PR_STAGES = [
       words: ["we", "water", "one", "quick", "away", "very", "voice", "every", "seven", "travel"],
       sents: ["We want very warm water.", "Seven women travel every week.", "Will you wait for a while?"] },
     { id: "nasal", t: "Âm mũi /m/ /n/ /ŋ/ ở cuối từ", ph: ["M", "N", "NG"],
-      how: "/m/: mím môi, hơi ra mũi. /n/: đầu lưỡi chạm lợi, hơi ra mũi. /ŋ/: cuống lưỡi chạm ngạc mềm như “ng”, không bật thêm /ɡ/. Ở cuối từ phải giữ âm đủ lâu cho người nghe nhận ra.",
+      how: "/m/: mím môi, hơi ra mũi. /n/: đầu lưỡi chạm lợi, hơi ra mũi. /ŋ/: cuống lưỡi chạm ngạc mềm như “ng”, không bật thêm /ɡ/. Ở cuối từ phải giữ âm đủ lâu cho người nghe nhận ra. Tự kiểm tra: bịt mũi lại, nếu âm tắt luôn là đọc đúng.",
       img: "Bịt mũi lại: nếu âm tắt luôn là bạn đọc đúng âm mũi.",
       trap: "Nhầm /n/ với /ŋ/ ở cuối từ (thin và thing), hoặc lẫn /n/ với /l/.",
       pairs: [["thin", "thing"], ["ran", "rang"], ["sun", "sung"], ["win", "wing"]],

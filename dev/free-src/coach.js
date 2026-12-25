@@ -26,8 +26,7 @@ async function earPlay(w, v, rate = 1) {
 /* Sau khi chọn: nghe lại cả hai từ cạnh nhau, cùng một giọng, để tai bắt được chỗ khác */
 const earIpa = w => { const ph = SP.lexData && spWordPh(SP.lexData, w); return ph ? "/" + arpaIpa(ph) + "/" : ""; };
 function earContrast(pair, v, l) {
-  return h("div", { class: "stack", style: "gap:6px" }, h("div", { class: "row", style: "gap:8px" }, h("span", { class: "small muted" }, `So hai từ (giọng ${earName(v)}):`), pair.map(w => h("button", { class: "btn small", type: "button", onclick: () => earPlay(w, v) }, `🔊 ${w} ${earIpa(w)}`))),
-    l?.img ? h("span", { class: "small" }, h("b", null, "Để nhớ: "), l.img) : null);
+  return h("div", { class: "stack", style: "gap:6px" }, h("div", { class: "row", style: "gap:8px" }, h("span", { class: "small muted" }, `So hai từ (giọng ${earName(v)}):`), pair.map(w => h("button", { class: "btn small", type: "button", onclick: () => earPlay(w, v) }, `🔊 ${w} ${earIpa(w)}`))));
 }
 
 /* ----- Những gì đến hạn ôn ----- */

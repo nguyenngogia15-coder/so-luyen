@@ -3870,7 +3870,6 @@ function slowCard(l) {
     secH(1, d.img ? "Hiểu nhanh, dùng ngay" : "Giảng kỹ từng bước"),
     h("div", { class: "sl-idea" }, h("span", { class: "sl-tag" }, "Ý chính"), para(d.idea)),
     d.steps.some(st => st.f) ? h("div", { class: "sl-legend" }, h("span", { class: "small muted" }, "Màu trong công thức:"), [["s", "Chủ ngữ, danh từ"], ["v", "Động từ"], ["o", "Tân ngữ, tính từ, số liệu"], ["b", "Chỗ cần nhớ"], ["x", "Từ cố định"], ["n", "Sai"]].map(([k, t]) => h("span", { class: "ft " + k }, t))) : null,
-    d.img ? h("div", { class: "sl-img" }, h("span", { class: "sl-tag" }, "Hình ảnh để nhớ"), h("p", { class: "sl-p", html: slowMd(d.img) })) : (l.essenceSum || []).length ? h("div", { class: "sl-img" }, h("span", { class: "sl-tag" }, "Hình ảnh để nhớ"), h("ul", { class: "gsum" }, l.essenceSum.map(x => h("li", { html: x })))) : null,
     d.steps.map((st, i) => h("div", { class: "sl-step", id: "ls-st-" + i },
       h("div", { class: "sl-h" }, h("span", { class: "sl-no" }, i + 1), h("h3", null, st.t)),
       h("div", { class: "sl-body" }, (st.f || []).length ? h("div", { class: "formulas sl-f" }, st.f.map(slowFormula)) : null,
@@ -13053,7 +13052,7 @@ const PR_STAGES = [
   ] },
   { id: "c2", name: "Âm khó với người Việt", sub: "Tiếng Việt không có hoặc dễ lẫn", lessons: [
     { id: "th", t: "/θ/ think và /ð/ this", ph: ["TH", "DH"],
-      how: "Đưa đầu lưỡi ra giữa hai hàm răng (thè nhẹ ra ngoài một chút), thổi hơi qua khe giữa lưỡi và răng trên. /θ/: không rung, chỉ có hơi. /ð/: có rung.",
+      how: "Đưa đầu lưỡi ra giữa hai hàm răng (thè nhẹ ra ngoài một chút), thổi hơi qua khe giữa lưỡi và răng trên. /θ/: không rung, chỉ có hơi. /ð/: có rung. Tự kiểm tra: soi gương phải thấy đầu lưỡi.",
       img: "Thè lưỡi như con rắn rồi thổi. Soi gương: phải thấy đầu lưỡi.",
       trap: "Đọc /θ/ thành “th” tiếng Việt, /t/ hoặc /s/ (think thành “tinh/sinh”); đọc /ð/ thành “đ” (this thành “đít”).",
       pairs: [["think", "sink"], ["thin", "tin"], ["three", "tree"], ["then", "den"], ["they", "day"]],
@@ -13074,7 +13073,7 @@ const PR_STAGES = [
       words: ["we", "water", "one", "quick", "away", "very", "voice", "every", "seven", "travel"],
       sents: ["We want very warm water.", "Seven women travel every week.", "Will you wait for a while?"] },
     { id: "nasal", t: "Âm mũi /m/ /n/ /ŋ/ ở cuối từ", ph: ["M", "N", "NG"],
-      how: "/m/: mím môi, hơi ra mũi. /n/: đầu lưỡi chạm lợi, hơi ra mũi. /ŋ/: cuống lưỡi chạm ngạc mềm như “ng”, không bật thêm /ɡ/. Ở cuối từ phải giữ âm đủ lâu cho người nghe nhận ra.",
+      how: "/m/: mím môi, hơi ra mũi. /n/: đầu lưỡi chạm lợi, hơi ra mũi. /ŋ/: cuống lưỡi chạm ngạc mềm như “ng”, không bật thêm /ɡ/. Ở cuối từ phải giữ âm đủ lâu cho người nghe nhận ra. Tự kiểm tra: bịt mũi lại, nếu âm tắt luôn là đọc đúng.",
       img: "Bịt mũi lại: nếu âm tắt luôn là bạn đọc đúng âm mũi.",
       trap: "Nhầm /n/ với /ŋ/ ở cuối từ (thin và thing), hoặc lẫn /n/ với /l/.",
       pairs: [["thin", "thing"], ["ran", "rang"], ["sun", "sung"], ["win", "wing"]],
@@ -13652,7 +13651,7 @@ function pagePron() {
       return h("section", { class: "stack", style: "gap:10px" },
         h("div", { class: "row", style: "justify-content:space-between;align-items:baseline" }, h("div", { class: "stack", style: "gap:2px" }, h("h2", null, `Chặng ${si + 1}: ${s.name}`), h("span", { class: "small muted" }, s.sub)), h("span", { class: "small muted" }, `${dn}/${ls.length}`)),
         h("div", { class: "grid3" }, ls.map(l => { const st = (P.pr || {})[l.id], open = prUnlocked(l), i = PR_LESSONS.findIndex(x => x.id === l.id);
-          const inner = [h("span", { class: "num" }, open ? i + 1 : "🔒"), h("div", { class: "stack", style: "gap:4px" }, h("h3", null, ipaT(l.t)), h("span", { class: "small muted" }, l.img),
+          const inner = [h("span", { class: "num" }, open ? i + 1 : "🔒"), h("div", { class: "stack", style: "gap:4px" }, h("h3", null, ipaT(l.t)), h("span", { class: "small muted" }, (l.words || []).slice(0, 4).join(", ")),
             h("div", { class: "row" }, st?.done ? h("span", { class: "chip good" }, "Đã đạt") : open ? h("span", { class: "chip" }, st && (Object.keys(st.w).length || st.quiz) ? "Đang học" : "Chưa học") : h("span", { class: "chip" }, "Khóa")))];
           return open ? h("a", { class: "card lesson-card", href: "#pr-" + l.id }, inner) : h("div", { class: "card lesson-card sp-locked", title: "Hoàn thành bài trước để mở" }, inner); }))); }));
 }
@@ -13722,7 +13721,7 @@ function pagePrLesson(l) {
   if (!SP.lexData) spLex().then(() => document.querySelector(".sp-lesson") && render(), () => {});
   /* 1. Hiểu */
   const s1 = h("section", { class: "card stack", style: "gap:10px" }, secH(1, "Hiểu cách phát âm"),
-    h("p", { style: "margin:0" }, l.how), h("p", { class: "gnote", style: "margin:0" }, h("b", null, "Hình ảnh để nhớ: "), l.img), h("p", { class: "gnote gwarn", style: "margin:0" }, h("b", null, "Người Việt hay sai: "), l.trap),
+    h("p", { style: "margin:0" }, l.how), h("p", { class: "gnote gwarn", style: "margin:0" }, h("b", null, "Người Việt hay sai: "), l.trap),
     l.pairs.length ? h("div", { class: "stack", style: "gap:6px" }, h("span", { class: "eyebrow" }, "Cặp từ dễ nhầm, bấm để nghe"), h("div", { class: "row", style: "gap:8px" }, l.pairs.map(([a, b]) => h("span", { class: "sp-pair" }, sayBtn(a, a, "opt"), h("span", { class: "muted" }, "–"), sayBtn(b, b, "opt"))))) : null);
   /* 2. Nghe và chọn */
   let s2 = null;
@@ -18443,8 +18442,7 @@ async function earPlay(w, v, rate = 1) {
 /* Sau khi chọn: nghe lại cả hai từ cạnh nhau, cùng một giọng, để tai bắt được chỗ khác */
 const earIpa = w => { const ph = SP.lexData && spWordPh(SP.lexData, w); return ph ? "/" + arpaIpa(ph) + "/" : ""; };
 function earContrast(pair, v, l) {
-  return h("div", { class: "stack", style: "gap:6px" }, h("div", { class: "row", style: "gap:8px" }, h("span", { class: "small muted" }, `So hai từ (giọng ${earName(v)}):`), pair.map(w => h("button", { class: "btn small", type: "button", onclick: () => earPlay(w, v) }, `🔊 ${w} ${earIpa(w)}`))),
-    l?.img ? h("span", { class: "small" }, h("b", null, "Để nhớ: "), l.img) : null);
+  return h("div", { class: "stack", style: "gap:6px" }, h("div", { class: "row", style: "gap:8px" }, h("span", { class: "small muted" }, `So hai từ (giọng ${earName(v)}):`), pair.map(w => h("button", { class: "btn small", type: "button", onclick: () => earPlay(w, v) }, `🔊 ${w} ${earIpa(w)}`))));
 }
 
 /* ----- Những gì đến hạn ôn ----- */

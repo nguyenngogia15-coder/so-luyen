@@ -195,7 +195,7 @@ function pagePron() {
       return h("section", { class: "stack", style: "gap:10px" },
         h("div", { class: "row", style: "justify-content:space-between;align-items:baseline" }, h("div", { class: "stack", style: "gap:2px" }, h("h2", null, `Chặng ${si + 1}: ${s.name}`), h("span", { class: "small muted" }, s.sub)), h("span", { class: "small muted" }, `${dn}/${ls.length}`)),
         h("div", { class: "grid3" }, ls.map(l => { const st = (P.pr || {})[l.id], open = prUnlocked(l), i = PR_LESSONS.findIndex(x => x.id === l.id);
-          const inner = [h("span", { class: "num" }, open ? i + 1 : "🔒"), h("div", { class: "stack", style: "gap:4px" }, h("h3", null, ipaT(l.t)), h("span", { class: "small muted" }, l.img),
+          const inner = [h("span", { class: "num" }, open ? i + 1 : "🔒"), h("div", { class: "stack", style: "gap:4px" }, h("h3", null, ipaT(l.t)), h("span", { class: "small muted" }, (l.words || []).slice(0, 4).join(", ")),
             h("div", { class: "row" }, st?.done ? h("span", { class: "chip good" }, "Đã đạt") : open ? h("span", { class: "chip" }, st && (Object.keys(st.w).length || st.quiz) ? "Đang học" : "Chưa học") : h("span", { class: "chip" }, "Khóa")))];
           return open ? h("a", { class: "card lesson-card", href: "#pr-" + l.id }, inner) : h("div", { class: "card lesson-card sp-locked", title: "Hoàn thành bài trước để mở" }, inner); }))); }));
 }
@@ -265,7 +265,7 @@ function pagePrLesson(l) {
   if (!SP.lexData) spLex().then(() => document.querySelector(".sp-lesson") && render(), () => {});
   /* 1. Hiểu */
   const s1 = h("section", { class: "card stack", style: "gap:10px" }, secH(1, "Hiểu cách phát âm"),
-    h("p", { style: "margin:0" }, l.how), h("p", { class: "gnote", style: "margin:0" }, h("b", null, "Hình ảnh để nhớ: "), l.img), h("p", { class: "gnote gwarn", style: "margin:0" }, h("b", null, "Người Việt hay sai: "), l.trap),
+    h("p", { style: "margin:0" }, l.how), h("p", { class: "gnote gwarn", style: "margin:0" }, h("b", null, "Người Việt hay sai: "), l.trap),
     l.pairs.length ? h("div", { class: "stack", style: "gap:6px" }, h("span", { class: "eyebrow" }, "Cặp từ dễ nhầm, bấm để nghe"), h("div", { class: "row", style: "gap:8px" }, l.pairs.map(([a, b]) => h("span", { class: "sp-pair" }, sayBtn(a, a, "opt"), h("span", { class: "muted" }, "–"), sayBtn(b, b, "opt"))))) : null);
   /* 2. Nghe và chọn */
   let s2 = null;
