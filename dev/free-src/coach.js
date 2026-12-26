@@ -42,7 +42,7 @@ function coSound(t) {
 function coDue(t = today()) { const g = Math.min(5, coGram(t).length), l = Math.min(3, coList(t).length), s = coSound(t).slice(0, 3), e = s.filter(x => x.l.pairs.length).length * 2, m = s.length; return { g, l, e, m, n: g + l + e + m }; }
 function coBuild() {
   const t = today(), items = [];
-  for (const { l } of coGram(t).slice(0, 5)) { const s = co().g[l.id] ||= { b: 0 }, i = s.i == null ? Math.floor(Math.random() * l.ex.length) : (s.i + 1) % l.ex.length; items.push({ k: "g", l, i, st: { ans: {}, checked: false } }); }
+  for (const { l } of coGram(t).slice(0, 5)) { const s = co().g[l.id] ||= { b: 0 }, bad = mqWeak(l.id).filter(k => k < l.ex.length), i = bad.length ? bad[0] : s.i == null ? Math.floor(Math.random() * l.ex.length) : (s.i + 1) % l.ex.length; items.push({ k: "g", l, i, st: { ans: {}, checked: false } }); }
   for (const x of coList(t).slice(0, 3)) items.push({ k: "l", x });
   for (const { l, p } of coSound(t).slice(0, 3)) {
     for (const pr of coShuf(l.pairs).slice(0, 2)) items.push({ k: "e", l, pair: pr, w: pr[Math.random() < 0.5 ? 0 : 1] });
@@ -68,7 +68,7 @@ function pageCoach() {
   }
   const it = C.q[C.i];
   if (!it) return coEnd(C, back);
-  const next = ok => { C.i++; if (!ok && !it.again) C.q.push(coAgain(it)); render(); window.scrollTo(0, 0); };
+  const next = ok => { C.i++; if (!ok && !it.again && !C.test) C.q.push(coAgain(it)); render(); window.scrollTo(0, 0); };
   /* Ghi kết quả lần đầu gặp; lần hỏi lại trong buổi không đổi lịch */
   const mark = ok => { if (it.done) return; it.done = true; it.ok = ok; if (!it.again) { if (ok) C.ok++; coSave(it, ok, C); } saveProfile(); };
   const body = CO_VIEW[it.k](it, mark, next);
@@ -96,7 +96,7 @@ function coL(it, mark, next) {
   if (!it.played) { it.played = true; setTimeout(() => coLPlay(it).catch(() => {}), 150); }
   const hole = toks.map((w, i) => miss.has(nz(w)) && nz(w) ? i : -1).filter(i => i >= 0), chk = () => { it.res = hole.map(i => nz(it.typed[i] || "") === nz(toks[i])); mark(it.res.every(Boolean)); render(); };
   const line = h("p", { class: "co-line" }, toks.flatMap((w, i) => { const q = hole.indexOf(i); return [q < 0 ? w : it.res ? h("b", { class: it.res[q] ? "good-t" : "bad-t" }, w) : h("input", { type: "text", class: "co-in", autocomplete: "off", spellcheck: "false", "aria-label": "Từ còn thiếu", style: `width:${Math.max(4, w.length + 1)}ch`, value: it.typed[i] || "", oninput: e => { it.typed[i] = e.target.value; }, onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); chk(); } } }), " "]; }));
-  return h("div", { class: "stack", style: "gap:10px" }, h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => coLPlay(it).catch(() => toast("Chưa phát được câu này")) }, "▶ Nghe lại"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => coLPlay(it, 0.75).catch(() => {}) }, "🐢 0.75×"), h("span", { class: "small muted" }, "Điền những từ lần trước bạn nghe sót")), line,
+  return h("div", { class: "stack", style: "gap:10px" }, h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => coLPlay(it).catch(() => toast("Chưa phát được câu này")) }, "▶ Nghe lại"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => coLPlay(it, 0.75).catch(() => {}) }, "🐢 0.75×"), h("span", { class: "small muted" }, it.test ? "Nghe rồi điền hai từ còn thiếu" : "Điền những từ lần trước bạn nghe sót")), line,
     it.res ? [it.ok ? h("p", { class: "note good small", style: "margin:0" }, "Đúng hết. Lần này tai đã bắt được.") : h("p", { class: "note warn small", style: "margin:0" }, "Nghe chậm 0.75×, để ý từ này bị đọc nhẹ, nối với từ trước hay mất âm cuối. Rồi nhại theo 2–3 lần."), coNextBtn(it.ok, next)] : h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: chk }, "Kiểm tra")));
 }
 /* Tai: nghe một từ bằng giọng ngẫu nhiên, chọn trong cặp */
@@ -113,6 +113,7 @@ function coM(it, mark, next) {
     spModelCard(need), spReady(need) && !it.res ? recBox(judge, { max: recMax(it.w), hint: "Đọc to, rõ một lần rồi bấm Xong." }) : null, it.res ? [resultView(it.res, { label: it.ok ? "Đạt" : `Cần ${PR_PASS.word} điểm` }), coNextBtn(it.ok, next)] : h("div", { class: "row" }, h("button", { class: "btn btn-quiet small", type: "button", onclick: () => { it.again = true; next(true); } }, "Bỏ qua câu nói này")));
 }
 function coEnd(C, back) {
+  if (C.test) return wtEnd(C, back);
   if (!C.saved) { C.saved = true; const n = C.q.filter(x => x.done && !x.again).length; if (n) { const L = co().log; L[today()] = (L[today()] || 0) + n; for (const k of Object.keys(L)) if (k < addDays(today(), -60)) delete L[k]; } saveProfile(); }
   const seen = C.q.filter(x => x.done && !x.again), by = {}; for (const x of seen) { const b = by[x.k] ||= [0, 0]; b[1]++; if (x.ok) b[0]++; } const wrong = seen.filter(x => !x.ok);
   return h("div", { class: "stack co-page", style: "gap:16px" }, back, h("section", { class: "card stack", style: "gap:12px" }, h("span", { class: "eyebrow" }, "Xong buổi ôn"), h("div", { class: "row", style: "gap:14px;align-items:baseline" }, h("span", { class: "band-big" }, `${C.ok}/${seen.length}`), h("span", { class: "muted" }, "nhớ ngay lần đầu")),
