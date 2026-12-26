@@ -71,7 +71,7 @@ async function twMake(f) {
       if (kind === "vt" || kind === "vc") {
         const ix = await vrIndex(), parts = kind === "vt" ? ix.topic : ix.cefr, part = kind === "vt" ? twPick(parts) : parts[Math.min(parts.length - 1, 1 + Math.floor((f - 25) / 15))] || twPick(parts) /* tầng 25: A2, 40: B1, 55: B2, 70: C1, 85 trở lên: C2 */;
         const data = await vrPart(part.id), it = twPick(data); if (!it || used.has("v" + it.w)) continue; used.add("v" + it.w);
-        const v = vrQ(it, data); q = { sk: "V", tag: "Từ vựng", ask: v.ask, opts: v.opts, play: v.auto ? () => vrSay(it.w) : null, auto: !!v.auto, why: `${it.w} = ${it.vi}` };
+        const v = vrQ(it, data); q = { sk: "V", tag: "Từ vựng", ask: v.ask, opts: v.opts, play: v.auto ? () => vrSay(vrC(it)) : null, auto: !!v.auto, why: vrAns(it) };
       } else if (kind === "pr") {
         const L = twPick(PR_LESSONS.filter(l => l.pairs.length)), pair = twPick(L.pairs), w = pair[Math.random() < 0.5 ? 0 : 1]; if (used.has("p" + w)) continue; used.add("p" + w);
         q = { sk: "S", tag: "Phát âm", ask: h("p", { class: "prompt", style: "margin:0" }, "Nghe và chọn từ bạn nghe được"), opts: twShuf(pair).map(x => ({ t: x, ok: x === w })), play: () => spSay(w), auto: true, why: `Từ vừa đọc là “${w}”.` };

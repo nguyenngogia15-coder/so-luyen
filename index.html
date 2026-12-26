@@ -1164,6 +1164,8 @@ body.workmode .page-head{display:none}
 .vr-mark .fc-g:disabled{opacity:.45;cursor:not-allowed}
 .vr-q{align-items:center;text-align:center;gap:14px;padding:26px 18px}
 .vr-qw{font-size:2.2rem;font-weight:800;letter-spacing:-.03em}
+.vr-on>.v-hero,.vr-on>a[href="#errors"]{display:none!important}@media (max-width:640px){.vr-on>:not(.vr):not(:has(.vr)){display:none!important}}
+.vr-qc{line-height:1.2;text-wrap:balance}.vr-key{font-weight:inherit;text-decoration:underline;text-decoration-thickness:.09em;text-underline-offset:.16em;text-decoration-color:var(--accent)}.fc-dark .vr-key{text-decoration-color:currentColor}.vr-gap{font-weight:700;font-size:1.5rem!important}.vr-hole{color:var(--accent);letter-spacing:.05em}.vr-base{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:baseline;opacity:.92}.vr-one{font-size:1.05rem}.vr-line{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;min-height:52px;min-width:min(100%,280px);border-bottom:2px solid var(--line);padding:4px 8px}.vr-w{border:1px solid var(--line);background:var(--surface);color:inherit;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer}.vr-w:hover:not(:disabled){border-color:var(--accent)}.vr-w:disabled{opacity:.25}
 .vr-qs{font-family:var(--font-read);font-size:1.25rem;margin:0;max-width:60ch}
 .vr-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:720px}
 @media (max-width:560px){.vr-opts{grid-template-columns:1fr}}
@@ -6713,7 +6715,7 @@ function pageVocab() {
       ["read", "Bài văn điền từ", null, () => [vocabReadCard()]],
       ["game", "Game ghép từ", null, () => [vocabGameCard()]],
       ["g3d", "Game 3D", null, () => [vocabGame3D()]]]);
-  return h("div", { class: "stack", style: "gap:18px" },
+  return h("div", { class: "stack" + (UI.vr?.view && (UI.vTab || "road") === "road" ? " vr-on" : ""), style: "gap:18px" },
     pageHead("Từ vựng · ôn lặp lại ngắt quãng", "Sổ từ vựng", null, T.menu),
     h("div", { class: "row", style: "justify-content:flex-start" }, accPicker(null)),
     h("section", { class: "card v-hero", style: "flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between" },
@@ -11872,7 +11874,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") $("#lookup")
    Dữ liệu đặt cạnh trang: vr/index.json và vr/<phần>.json ===== */
 const VR = { idx: null, parts: {} };
 function vrIndex() { return VR.idx ||= fetch("vr/index.json").then(r => { if (!r.ok) throw new Error("vr " + r.status); return r.json(); }).then(ix => (VR.ixv = ix)).catch(e => { VR.idx = null; throw e; }); }
-function vrPart(id) { return VR.parts[id] ||= fetch("vr/" + id + ".json").then(r => { if (!r.ok) throw new Error("vr " + r.status); return r.json(); }).catch(e => { delete VR.parts[id]; throw e; }); }
+function vrPart(id) { return VR.parts[id] ||= fetch("vr/" + id + ".json?v=2").then(r => { if (!r.ok) throw new Error("vr " + r.status); return r.json(); }).catch(e => { delete VR.parts[id]; throw e; }); }
 const vrSt = pid => ((P.vr ||= {})[pid] ||= { l: {} });
 const vrL = (pid, i) => (vrSt(pid).l[i] ||= {});
 const vrStars = s => (s.c ? 1 : 0) + (s.x || 0) + (s.d || 0) + (s.s || 0);
@@ -11888,6 +11890,17 @@ const vrMask = (en, w) => {
 const vrKey = w => String(w).toLowerCase().replace(/\s*\(.*?\)\s*/g, "").trim();
 const VR_POS = { noun: "danh từ", verb: "động từ", adjective: "tính từ", adverb: "trạng từ", preposition: "giới từ", pronoun: "đại từ", conjunction: "liên từ", determiner: "hạn định từ", exclamation: "thán từ", number: "số từ", "modal verb": "động từ khuyết thiếu", "auxiliary verb": "trợ động từ", phrase: "cụm từ", "verb phrase": "cụm động từ", collocation: "cụm từ", "indefinite article": "mạo từ", "definite article": "mạo từ", "ordinal number": "số thứ tự", "infinitive marker": "tiểu từ", "linking verb": "động từ nối" };
 const vrPos = p => VR_POS[p] || p;
+/* ----- Học theo cụm: mỗi mục có một cụm đi kèm (it.c = [cụm, nghĩa]); mục vốn đã là cụm thì dùng luôn chính nó ----- */
+const vrC = it => it.c && it.c[0] ? it.c[0] : it.w;
+const vrCv = it => it.c && it.c[1] ? it.c[1] : it.vi;
+const vrOwn = it => !!(it.c && it.c[0] && vrKey(it.c[0]) !== vrKey(it.w));
+const vrCut = it => { if (!vrOwn(it)) return null; const c = it.c[0], w = it.w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), m = c.match(new RegExp("(^|[^A-Za-z])(" + w + ")(?=[^A-Za-z]|$)", "i")); if (!m) return null; const a = m.index + m[1].length; return [c.slice(0, a), c.slice(a, a + m[2].length), c.slice(a + m[2].length)]; };
+const vrHi = it => { const k = vrCut(it); return k ? [k[0], h("b", { class: "vr-key" }, k[1]), k[2]] : vrC(it); };
+const vrGap = it => { const k = vrCut(it); return k ? h("p", { class: "vr-qs vr-gap" }, k[0], h("span", { class: "vr-hole" }, "•••"), k[2]) : null; };
+const vrAns = it => `${vrC(it)} = ${vrCv(it)}` + (vrOwn(it) ? ` (${it.w}: ${it.vi})` : ` (${vrPos(it.p)})`);
+const vrPlain = t => String(t).toLowerCase().replace(/[’‘]/g, "'").replace(/\(.*?\)/g, " ").replace(/[^a-z' -]/g, " ").replace(/-/g, " ").replace(/\s+/g, " ").trim();
+/* Nghe viết cả cụm: thiếu hoặc thừa a/an/the vẫn tính đúng nhưng nhắc lại (âm này đọc lướt rất khó nghe) */
+const vrDictOk = (it, t) => { const a = vrPlain(t), b = vrPlain(vrC(it)), z = x => x.split(" ").filter(y => !/^(a|an|the)$/.test(y)).join(" "); return a === b ? "ok" : z(b) && z(a) === z(b) ? "art" : "no"; };
 function vrSay(w) { try { speakWord(w); } catch { try { speak(w); } catch {} } }
 function vrSayText(t) { try { stopTTS(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-GB"; u.rate = 0.95; speechSynthesis.speak(u); } catch {} }
 /* Đánh dấu hôm nay đã học Lộ trình từ vựng (cho nhiệm vụ hằng ngày) */
@@ -11957,7 +11970,7 @@ async function vrGate(ix) {
         [then ? h("button", { class: "btn btn-primary", type: "button", onclick: () => { V.view = then; render(); window.scrollTo(0, 0); } }, "Học bài mới →") : null, h("button", { class: "btn", type: "button", onclick: back }, "Về lộ trình")]));
   }
   const q = cur.q;
-  if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(q.it.w), 150); }
+  if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(vrC(q.it)), 150); }
   const choose = o => {
     if (R.picked) return; R.picked = o;
     const r = cur.k ? vrRev()[cur.k] : null, first = !R.wrong.has(cur.pid + "|" + q.it.w);
@@ -11968,11 +11981,11 @@ async function vrGate(ix) {
   };
   UI.keyH = e => { if (e.target.closest("input,textarea")) return; const n = +e.key; if (q.live !== false && n >= 1 && n <= q.opts.length) choose(q.opts[n - 1]); };
   return h("div", { class: "stack", style: "gap:14px" }, head, h("div", { class: "meter" }, h("i", { style: `width:${R.done / Math.max(1, R.total) * 100}%` })),
-    R.done === 0 && !R.miss && !R.picked ? h("p", { class: "note", style: "margin:0" }, `Ngày mới: ${R.total} câu trắc nghiệm trộn từ tất cả ${vrOldLessons().length} bài bạn đã qua (bài nào cũng có). Câu sai sẽ được trộn lại để làm tiếp, đúng hết mới xong cho cả hôm nay.`) : null,
+    R.done === 0 && !R.miss && !R.picked ? h("p", { class: "note", style: "margin:0" }, `Ngày mới: ${R.total} câu trắc nghiệm trộn cụm từ của tất cả ${vrOldLessons().length} bài bạn đã qua (bài nào cũng có). Câu sai sẽ được trộn lại để làm tiếp, đúng hết mới xong cho cả hôm nay.`) : null,
     h("section", { class: "card vr-q" }, q.ask, vrAsk(q, R.picked, choose),
-      R.picked && !R.picked.ok ? h("p", { class: "note bad", style: "margin:0" }, `Đáp án: ${q.it.w} (${vrPos(q.it.p)}) = ${q.it.vi}. ${q.it.e[0][0]} Câu này sẽ quay lại sau.`) : null));
+      R.picked && !R.picked.ok ? h("p", { class: "note bad", style: "margin:0" }, `Đáp án: ${vrAns(q.it)}. ${q.it.e[0][0]} Câu này sẽ quay lại sau.`) : null));
 }
-/* Bài i của phần: các mục từ */
+/* Bài i của phần: các mục, mỗi mục một từ khóa và cụm đi kèm */
 function vrLesson(part, data, i) { let a = 0; for (let k = 0; k < i; k++) a += part.sizes[k]; return data.slice(a, a + part.sizes[i]); }
 
 /* ----- Trang chính ----- */
@@ -11989,11 +12002,11 @@ function vrPage() {
     const due = vrRevDue().length, all = Object.keys(vrRev()).length;
     box.replaceChildren(
       all ? h("section", { class: "card row vr-rev", style: "justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px" },
-        h("div", { class: "stack", style: "gap:2px" }, h("b", null, due ? `Ôn từ hay sai: ${due} từ đến hạn hôm nay` : "Ôn từ hay sai: hôm nay đã ôn xong"), h("span", { class: "small muted" }, `${all} từ trong lịch ôn. Từ làm sai và từ đánh dấu Cần ôn tự vào đây; ôn xong chỉ tính là nhiệm vụ từ vựng của ngày khi bạn đã học hết cả hai lộ trình.`)),
+        h("div", { class: "stack", style: "gap:2px" }, h("b", null, due ? `Ôn từ hay sai: ${due} cụm đến hạn hôm nay` : "Ôn từ hay sai: hôm nay đã ôn xong"), h("span", { class: "small muted" }, `${all} cụm trong lịch ôn. Cụm làm sai và cụm đánh dấu Cần ôn tự vào đây; ôn xong chỉ tính là nhiệm vụ từ vựng của ngày khi bạn đã học hết cả hai lộ trình.`)),
         due ? h("button", { class: "btn btn-primary", type: "button", onclick: () => { V.view = { k: "rev" }; render(); window.scrollTo(0, 0); } }, "Ôn ngay →") : null) : "",
       h("div", { class: "row vr-modes" }, [["topic", "Từ vựng chủ đề"], ["cefr", "Từ vựng CEFR"]].map(([k, t]) => h("button", { type: "button", class: "opt", "aria-pressed": String(V.mode === k), onclick: () => { V.mode = k; V.part = null; render(); } }, t))),
       h("div", { class: "vr-layout" },
-        h("aside", { class: "vr-parts" }, h("span", { class: "eyebrow" }, V.mode === "topic" ? `${parts.length} chủ đề · ${parts.reduce((a, p) => a + p.n, 0)} mục từ` : `Chuẩn CEFR · ${parts.length} phần`),
+        h("aside", { class: "vr-parts" }, h("span", { class: "eyebrow" }, V.mode === "topic" ? `${parts.length} chủ đề · ${parts.reduce((a, p) => a + p.n, 0)} cụm từ` : `Chuẩn CEFR · ${parts.length} phần`),
           parts.map((p, k) => { const dn = vrDoneN(p); return h("button", { type: "button", class: "vr-part" + (p.id === V.part ? " on" : ""), onclick: () => { V.part = p.id; render(); } }, h("span", { class: "vr-pn" }, String(k + 1).padStart(2, "0")), h("span", { class: "stack", style: "gap:2px;min-width:0" }, h("b", null, p.title), h("span", { class: "small muted" }, `${dn}/${p.lessons} bài · ${Math.round(dn / p.lessons * 100)}%`))); })),
         part ? vrLessonList(part) : h("p", { class: "empty" }, "Chưa có dữ liệu.")));
   }, e => box.replaceChildren(h("p", { class: "note bad" }, "Chưa tải được lộ trình (" + e.message + ").")));
@@ -12013,7 +12026,7 @@ function vrLessonList(part) {
       h("button", { class: "btn btn-primary", type: "button", onclick: () => { V.view = { k: "gate", then: null }; render(); window.scrollTo(0, 0); } }, "Ôn ngay →")) : null,
     Array.from({ length: part.lessons }, (_, i) => { const s = vrL(part.id, i), open = vrOpen(part.id, i), pass = vrPassed(s), go = k => () => { V.view = !pass && (k === "cards" || k === "quiz") && vrGateNeed() ? { k: "gate", then: { k, i } } : { k, i }; render(); window.scrollTo(0, 0); };
       return h("section", { class: "card vr-lesson" + (open ? "" : " lock") },
-        h("div", { class: "row", style: "justify-content:space-between" }, h("div", { class: "row", style: "gap:10px;align-items:baseline" }, h("h3", null, "Bài " + String(i + 1).padStart(2, "0")), h("span", { class: "small muted" }, part.sizes[i] + " mục từ")),
+        h("div", { class: "row", style: "justify-content:space-between" }, h("div", { class: "row", style: "gap:10px;align-items:baseline" }, h("h3", null, "Bài " + String(i + 1).padStart(2, "0")), h("span", { class: "small muted" }, part.sizes[i] + " cụm từ")),
           h("div", { class: "row", style: "gap:10px" }, h("span", { class: "chip " + (pass ? "acc" : open ? "warn" : "") }, pass ? "Đã qua" : open ? "Đang học" : "Chưa mở"), h("b", { class: "vr-sc" }, `${vrStars(s)}/${canPron ? 10 : 7} ★`))),
         h("div", { class: "vr-body" },
           h("div", { class: "stack", style: "gap:8px" }, h("span", { class: "small muted", style: "font-weight:700" }, "Để qua bài"),
@@ -12039,34 +12052,38 @@ function vrCards(part, items, v, head, back) {
   const C = v.c ||= { i: 0, flip: false, front: "en", need: [] }, it = items[C.i];
   if (!it) {
     const s = vrL(part.id, v.i); if (!s.c) { s.c = 1; award("vocab", 5); addAct("vocab", Math.max(2, Math.round(items.length / 4))); saveProfile(); }
-    return h("div", { class: "stack", style: "gap:14px" }, head, vrDone("Đã xem hết thẻ", `Bạn đã xem ${items.length} thẻ. Mức Bài tập của bài này đã mở.` + (C.need.length ? ` Có ${C.need.length} từ bạn đánh dấu Cần ôn, đã đưa vào lịch Ôn từ hay sai.` : ""), [h("button", { class: "btn btn-primary", type: "button", onclick: () => { UI.vr.view = { k: "quiz", i: v.i }; render(); } }, "Làm bài tập →"), h("button", { class: "btn", type: "button", onclick: back }, "Về lộ trình")]));
+    return h("div", { class: "stack", style: "gap:14px" }, head, vrDone("Đã xem hết thẻ", `Bạn đã xem ${items.length} thẻ. Mức Bài tập của bài này đã mở.` + (C.need.length ? ` Có ${C.need.length} cụm bạn đánh dấu Cần ôn, đã đưa vào lịch Ôn từ hay sai.` : ""), [h("button", { class: "btn btn-primary", type: "button", onclick: () => { UI.vr.view = { k: "quiz", i: v.i }; render(); } }, "Làm bài tập →"), h("button", { class: "btn", type: "button", onclick: back }, "Về lộ trình")]));
   }
   const flip = () => { C.flip = !C.flip; render(); };
   const mark = async need => { if (!C.flip) return; if (need) { C.need.push(it.w); vrRevAdd(part.id, it.w); } C.i++; C.flip = false; render(); };
-  UI.keyH = e => { if (e.target.closest("input,textarea")) return; if (e.code === "Space") { e.preventDefault(); flip(); } else if (e.key === "1") mark(true); else if (e.key === "2") mark(false); else if (e.key.toLowerCase() === "a") vrSay(it.w); };
-  const front = C.front === "en" ? h("div", { class: "fc-mid" }, h("span", { class: "fc-word" }, it.w), it.ipa ? h("span", { class: "fc-ipa" }, it.ipa) : null, h("span", { class: "fc-pos" }, vrPos(it.p)))
-    : h("div", { class: "fc-mid" }, h("span", { class: "fc-word", style: "font-size:clamp(1.8rem,4.6vw,3rem)" }, it.vi), h("span", { class: "fc-pos" }, vrPos(it.p)));
-  const back2 = h("div", { class: "fc-mid", style: "gap:12px;width:100%" }, C.front === "en" ? h("span", { class: "fc-mean", style: "color:#fff" }, it.vi) : h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "fc-word" }, it.w), it.ipa ? h("span", { class: "fc-ipa" }, it.ipa) : null),
+  UI.keyH = e => { if (e.target.closest("input,textarea")) return; if (e.code === "Space") { e.preventDefault(); flip(); } else if (e.key === "1") mark(true); else if (e.key === "2") mark(false); else if (e.key.toLowerCase() === "a") vrSay(vrC(it)); };
+  const own = vrOwn(it), fz = vrC(it).length > 14 ? "font-size:clamp(1.7rem,4.6vw,3rem)" : null, info = h("span", { class: "vr-base" }, own ? h("b", null, it.w) : null, it.ipa ? h("span", null, it.ipa) : null, h("span", { class: "fc-pos" }, vrPos(it.p)));
+  const enBig = () => h("span", { class: "fc-word", style: fz }, vrHi(it)), viBig = () => h("span", { class: "fc-word", style: "font-size:clamp(1.6rem,4.2vw,2.7rem)" }, vrCv(it));
+  const front = h("div", { class: "fc-mid" }, C.front === "en" ? [enBig(), info] : [viBig(), own ? h("span", { class: "fc-pos" }, "từ khóa: " + it.vi) : h("span", { class: "fc-pos" }, vrPos(it.p))]);
+  const back2 = h("div", { class: "fc-mid", style: "gap:12px;width:100%" }, C.front === "en" ? h("span", { class: "fc-mean", style: "color:#fff" }, vrCv(it)) : enBig(), own || C.front !== "en" ? info : null, own ? h("span", { class: "vr-one" }, h("b", null, it.w), " nghĩa là ", h("b", null, it.vi)) : null,
     h("span", { class: "vr-def" }, it.d), h("div", { class: "vr-exs" }, it.e.map(([en, vi]) => h("div", { class: "vr-ex" }, h("p", { style: "margin:0" }, vrMask(en, it.w)), h("details", null, h("summary", null, "Xem câu đầy đủ"), h("p", { class: "small", style: "margin:4px 0 0" }, en, " ", h("button", { type: "button", class: "btn btn-quiet small", onclick: e => { e.stopPropagation(); vrSayText(en); } }, "🔊")), h("p", { class: "small", style: "margin:2px 0 0;opacity:.8" }, vi))))));
   return h("div", { class: "stack", style: "gap:14px" }, head,
     h("div", { class: "row", style: "justify-content:space-between" }, h("span", { class: "small muted" }, `Thẻ ${C.i + 1}/${items.length}`), h("div", { class: "row", style: "gap:6px" }, h("span", { class: "small muted" }, "Mặt trước:"), [["en", "Anh"], ["vi", "Việt"]].map(([k, t]) => h("button", { type: "button", class: "opt", "aria-pressed": String(C.front === k), onclick: () => { C.front = k; C.flip = false; render(); } }, t)))),
     h("div", { class: "meter" }, h("i", { style: `width:${C.i / items.length * 100}%` })),
     h("div", { class: "fc fc-dark vr-card", onclick: e => { if (e.target.closest("button,details,summary")) return; flip(); } }, h("span", { class: "fc-eye" }, part.title), C.flip ? back2 : front, h("span", { class: "fc-hint" }, C.flip ? "↻ Lật lại" : "↻ Bấm hoặc nhấn Space để lật thẻ")),
-    h("div", { class: "fc-tools" }, h("button", { class: "fc-tool", type: "button", onclick: () => vrSay(it.w) }, "🔊 Nghe"), h("button", { class: "fc-tool", type: "button", onclick: () => { if (!VOCAB.some(x => vrKey(x.word) === vrKey(it.w))) addVocab({ word: it.w, pos: vrPos(it.p), ipa: it.ipa || "", meaning: it.vi, def: it.d, example: it.e[0][0], topic: part.title }).then(() => toast("Đã thêm vào Sổ từ vựng"), () => {}); else toast("Từ này đã có trong Sổ từ vựng"); } }, "+ Ôn tập")),
+    h("div", { class: "fc-tools" }, h("button", { class: "fc-tool", type: "button", onclick: () => vrSay(vrC(it)) }, own ? "🔊 Nghe cụm" : "🔊 Nghe"), own ? h("button", { class: "fc-tool", type: "button", onclick: () => vrSay(it.w) }, "🔊 Nghe từ") : null, h("button", { class: "fc-tool", type: "button", onclick: () => { if (!VOCAB.some(x => vrKey(x.word) === vrKey(vrC(it)))) addVocab({ word: vrC(it), pos: own ? "cụm từ" : vrPos(it.p), ipa: own ? "" : it.ipa || "", meaning: vrCv(it), def: own ? it.w + ": " + it.vi + ". " + it.d : it.d, example: it.e[0][0], topic: part.title }).then(() => toast("Đã thêm vào Sổ từ vựng"), () => {}); else toast("Cụm này đã có trong Sổ từ vựng"); } }, "+ Ôn tập")),
     h("div", { class: "vr-mark" }, h("button", { class: "fc-g again", type: "button", disabled: !C.flip || null, onclick: () => mark(true) }, "↺ Cần ôn", h("small", null, "phím 1")), h("button", { class: "fc-g ok", type: "button", disabled: !C.flip || null, onclick: () => mark(false) }, "✓ Đã nhớ", h("small", null, "phím 2"))),
     h("p", { class: "small muted", style: "text-align:center;margin:0" }, C.flip ? "Chọn mức độ ghi nhớ để sang thẻ tiếp theo." : "Lật thẻ trước khi đánh dấu mức độ ghi nhớ. Phím A: nghe."));
 }
-/* Câu hỏi bài tập cho một mục từ. pool: các mục cùng phần để lấy phương án nhiễu */
+/* Câu hỏi bài tập cho một cụm. pool: các mục cùng phần để lấy phương án nhiễu.
+   vi2w: nghĩa → cụm · w2vi: cụm → nghĩa · gap: điền từ khóa vào cụm · fill: điền từ khóa vào câu · hear: nghe cả cụm */
 function vrQ(it, pool, kind) {
-  const same = pool.filter(x => x.w !== it.w && vrKey(x.w) !== vrKey(it.w) && !vrClash(x.vi, it.vi) && (!it.ipa || x.ipa !== it.ipa)), samePos = same.filter(x => x.p === it.p);
-  const pickD = n => { const src = samePos.length >= n ? samePos : same, out = []; for (const x of vrShuf(src)) { if (out.length >= n) break; if (!out.some(o => o.vi === x.vi || vrKey(o.w) === vrKey(x.w))) out.push(x); } return out; };
-  const ds = pickD(3), opts = vrShuf([it, ...ds]);
-  kind ||= ["vi2w", "w2vi", "fill", "hear"][Math.floor(Math.random() * 4)];
-  if (kind === "fill" && !vrMask(it.e[0][0], it.w).includes("•••")) kind = "vi2w";
-  if (kind === "w2vi") return { kind, it, ask: h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "small muted" }, "Từ này nghĩa là gì?"), h("span", { class: "vr-qw" }, it.w), it.ipa ? h("span", { class: "muted" }, it.ipa) : null), opts: opts.map(o => ({ t: o.vi, ok: o === it })) };
-  if (kind === "fill") return { kind, it, ask: h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "small muted" }, "Từ nào vào chỗ trống?"), h("p", { class: "vr-qs" }, vrMask(it.e[0][0], it.w)), h("span", { class: "small muted" }, it.e[0][1])), opts: opts.map(o => ({ t: o.w, ok: o === it })) };
-  if (kind === "hear") return { kind, it, ask: h("div", { class: "stack", style: "gap:6px;align-items:center" }, h("span", { class: "small muted" }, "Nghe xem là từ nào"), h("button", { class: "btn btn-primary", type: "button", onclick: () => vrSay(it.w) }, "🔊 Nghe lại")), opts: opts.map(o => ({ t: o.w + " · " + o.vi, ok: o === it })), auto: true };
-  return { kind: "vi2w", it, ask: h("div", { class: "stack", style: "gap:4px;align-items:center" }, h("span", { class: "small muted" }, "Từ nào có nghĩa"), h("span", { class: "vr-qw", style: "font-size:1.6rem" }, it.vi), h("span", { class: "small muted" }, vrPos(it.p))), opts: opts.map(o => ({ t: o.w, ok: o === it })) };
+  const same = pool.filter(x => x.w !== it.w && vrKey(x.w) !== vrKey(it.w) && !vrClash(x.vi, it.vi) && !vrClash(vrCv(x), vrCv(it)) && vrKey(vrC(x)) !== vrKey(vrC(it)) && (!it.ipa || x.ipa !== it.ipa)), samePos = same.filter(x => x.p === it.p);
+  const pickD = n => { const src = samePos.length >= n ? samePos : same, out = []; for (const x of vrShuf(src)) { if (out.length >= n) break; if (!out.some(o => o.vi === x.vi || vrKey(o.w) === vrKey(x.w) || vrCv(o) === vrCv(x) || vrKey(vrC(o)) === vrKey(vrC(x)))) out.push(x); } return out; };
+  const ds = pickD(3), opts = vrShuf([it, ...ds]), own = !!vrCut(it), T = t => h("span", { class: "small muted" }, t), box = (...a) => h("div", { class: "stack", style: "gap:6px;align-items:center" }, a);
+  kind ||= [...(own ? ["vi2w", "w2vi", "gap", "gap", "fill", "hear"] : ["vi2w", "w2vi", "fill", "hear"])][Math.floor(Math.random() * (own ? 6 : 4))];
+  if (kind === "gap" && !own) kind = "vi2w";
+  if (kind === "fill" && !vrMask(it.e[0][0], it.w).includes("•••")) kind = own ? "gap" : "vi2w";
+  if (kind === "w2vi") return { kind, it, ask: box(T("Cụm này nghĩa là gì?"), h("span", { class: "vr-qw vr-qc" }, vrHi(it)), !vrOwn(it) && it.ipa ? h("span", { class: "muted" }, it.ipa) : null), opts: opts.map(o => ({ t: vrCv(o), ok: o === it })) };
+  if (kind === "gap") return { kind, it, ask: box(T("Từ nào vào chỗ trống để thành cụm?"), vrGap(it), h("b", null, vrCv(it))), opts: opts.map(o => ({ t: o.w, ok: o === it })) };
+  if (kind === "fill") return { kind, it, ask: box(T("Từ nào vào chỗ trống?"), h("p", { class: "vr-qs" }, vrMask(it.e[0][0], it.w)), T(it.e[0][1])), opts: opts.map(o => ({ t: o.w, ok: o === it })) };
+  if (kind === "hear") return { kind, it, ask: box(T("Nghe xem là cụm nào"), h("button", { class: "btn btn-primary", type: "button", onclick: () => vrSay(vrC(it)) }, "🔊 Nghe lại")), opts: opts.map(o => ({ t: vrC(o), ok: o === it })), auto: true };
+  return { kind: "vi2w", it, ask: box(T("Nói cụm này bằng tiếng Anh"), h("span", { class: "vr-qw vr-qc", style: "font-size:1.6rem" }, vrCv(it))), opts: opts.map(o => ({ t: vrC(o), ok: o === it })) };
 }
 function vrQuiz(part, data, items, v, head, back) {
   const Q = v.q ||= { round: 1, i: 0, list: vrShuf(items).map(it => vrQ(it, items.length >= 8 ? items : data)), picked: null };
@@ -12077,7 +12094,7 @@ function vrQuiz(part, data, items, v, head, back) {
     const nx = v.i + 1 < part.lessons ? v.i + 1 : null;
     return h("div", { class: "stack", style: "gap:14px" }, head, vrDone("Qua bài · " + "★".repeat(got), `Bạn trả lời đúng hết ${items.length} câu` + (Q.round > 1 ? ` sau ${Q.round} lượt.` : " ngay lượt đầu."), [nx != null ? h("button", { class: "btn btn-primary", type: "button", onclick: () => { UI.vr.view = { k: "cards", i: nx }; render(); } }, "Học bài tiếp →") : null, h("button", { class: "btn", type: "button", onclick: () => { UI.vr.view = { k: "dict", i: v.i }; render(); } }, "Luyện nghe viết"), h("button", { class: "btn btn-quiet", type: "button", onclick: back }, "Về lộ trình")]));
   }
-  if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(q.it.w), 150); }
+  if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(vrC(q.it)), 150); }
   const wrong = Q.picked && !Q.picked.ok;
   const choose = o => { if (Q.picked) return; Q.picked = o; if (!o.ok) vrRevAdd(part.id, q.it.w); if (o.ok) { setTimeout(() => { if (UI.vr.view !== v) return; Q.i++; Q.picked = null; render(); }, 650); } render(); };
   UI.keyH = e => { if (e.target.closest("input,textarea")) return; const n = +e.key; if (q.live !== false && n >= 1 && n <= q.opts.length) choose(q.opts[n - 1]); if (e.key === "Enter" && wrong) restart(); };
@@ -12087,39 +12104,38 @@ function vrQuiz(part, data, items, v, head, back) {
     h("div", { class: "meter" }, h("i", { style: `width:${Q.i / Q.list.length * 100}%` })),
     h("section", { class: "card vr-q" }, q.ask,
       vrAsk(q, Q.picked, choose),
-      wrong ? h("div", { class: "note bad stack", style: "gap:6px" }, h("span", null, h("b", null, "Sai rồi. "), `Đáp án: ${q.it.w} (${vrPos(q.it.p)}) = ${q.it.vi}.`), h("span", { class: "small" }, q.it.e[0][0]), h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: restart }, "Làm lại từ đầu"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { UI.vr.view = { k: "cards", i: v.i }; render(); } }, "Xem lại thẻ"))) : null));
+      wrong ? h("div", { class: "note bad stack", style: "gap:6px" }, h("span", null, h("b", null, "Sai rồi. "), `Đáp án: ${vrAns(q.it)}.`), h("span", { class: "small" }, q.it.e[0][0]), h("div", { class: "row" }, h("button", { class: "btn btn-primary", type: "button", onclick: restart }, "Làm lại từ đầu"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { UI.vr.view = { k: "cards", i: v.i }; render(); } }, "Xem lại thẻ"))) : null));
 }
 function vrDict(part, items, v, head, back) {
   const D = v.d ||= { i: 0, list: vrShuf(items), err: 0, typed: "", res: null };
   const it = D.list[D.i];
   if (!it) {
     const got = D.err === 0 ? 3 : D.err <= 2 ? 2 : 1, s = vrL(part.id, v.i); s.d = Math.max(s.d || 0, got); award("vocab", 5); addAct("vocab", 3); saveProfile(); vrMarkReview();
-    return h("div", { class: "stack", style: "gap:14px" }, head, vrDone("Nghe viết · " + "★".repeat(got), `Sai ${D.err} lần trên ${items.length} từ.`, [h("button", { class: "btn", type: "button", onclick: () => { v.d = null; render(); } }, "Làm lại"), h("button", { class: "btn btn-primary", type: "button", onclick: back }, "Về lộ trình")]));
+    return h("div", { class: "stack", style: "gap:14px" }, head, vrDone("Nghe viết · " + "★".repeat(got), `Sai ${D.err} lần trên ${items.length} cụm.`, [h("button", { class: "btn", type: "button", onclick: () => { v.d = null; render(); } }, "Làm lại"), h("button", { class: "btn btn-primary", type: "button", onclick: back }, "Về lộ trình")]));
   }
-  if (!D.played) { D.played = true; setTimeout(() => vrSay(it.w), 150); }
-  const ok = t => vrKey(t).replace(/[^a-z' -]/g, "") === vrKey(it.w).replace(/[^a-z' -]/g, "");
-  const check = () => { if (D.res) { D.i++; D.typed = ""; D.res = null; D.played = false; render(); return; } if (!D.typed.trim()) return; D.res = ok(D.typed) ? "ok" : "no"; if (D.res === "no") { D.err++; vrRevAdd(part.id, it.w); } render(); };
-  const inp = h("input", { type: "text", class: "fc-input", autocomplete: "off", spellcheck: "false", placeholder: "Gõ từ vừa nghe…", value: D.typed, oninput: e => { D.typed = e.target.value; }, onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); check(); } } });
+  if (!D.played) { D.played = true; setTimeout(() => vrSay(vrC(it)), 150); }
+  const check = () => { if (D.res) { D.i++; D.typed = ""; D.res = null; D.played = false; render(); return; } if (!D.typed.trim()) return; D.res = vrDictOk(it, D.typed); if (D.res === "no") { D.err++; vrRevAdd(part.id, it.w); } render(); };
+  const inp = h("input", { type: "text", class: "fc-input", autocomplete: "off", spellcheck: "false", placeholder: vrOwn(it) ? "Gõ cả cụm vừa nghe…" : "Gõ từ vừa nghe…", value: D.typed, oninput: e => { D.typed = e.target.value; }, onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); check(); } } });
   setTimeout(() => inp.focus(), 0);
   return h("div", { class: "stack", style: "gap:14px" }, head, h("div", { class: "meter" }, h("i", { style: `width:${D.i / D.list.length * 100}%` })),
-    h("section", { class: "card vr-q" }, h("span", { class: "small muted" }, `Từ ${D.i + 1}/${D.list.length} · sai ${D.err}`), h("div", { class: "row", style: "justify-content:center" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => vrSay(it.w) }, "🔊 Nghe"), h("span", { class: "small muted" }, "Gợi ý: " + it.vi)),
+    h("section", { class: "card vr-q" }, h("span", { class: "small muted" }, `Cụm ${D.i + 1}/${D.list.length} · sai ${D.err}`), h("div", { class: "row", style: "justify-content:center" }, h("button", { class: "btn btn-primary", type: "button", onclick: () => vrSay(vrC(it)) }, "🔊 Nghe"), h("span", { class: "small muted" }, "Gợi ý: " + vrCv(it))),
       h("div", { class: "fc-ask" }, inp, h("button", { class: "btn btn-primary", type: "button", onclick: check }, D.res ? "Tiếp →" : "Kiểm tra")),
-      D.res ? h("p", { class: "note " + (D.res === "ok" ? "" : "bad"), style: "margin:0;text-align:center" }, D.res === "ok" ? "✓ Đúng" : "✗ Đáp án: ", h("b", null, it.w), it.ipa ? " " + it.ipa : "") : null));
+      D.res ? h("p", { class: "note " + (D.res === "no" ? "bad" : ""), style: "margin:0;text-align:center" }, D.res === "ok" ? "✓ Đúng: " : D.res === "art" ? "✓ Đúng, để ý a/an/the: " : "✗ Đáp án: ", h("b", null, vrHi(it)), !vrOwn(it) && it.ipa ? " " + it.ipa : "") : null));
 }
 function vrPron(part, items, v, head, back) {
   const R = v.p ||= { i: 0, sc: {}, res: null }, it = items[R.i];
   if (!it) {
     const vals = items.map(x => R.sc[x.w] ?? 0), read = items.filter(x => R.sc[x.w] != null).length, avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0, got = avg >= 85 ? 3 : avg >= 75 ? 2 : avg >= 65 ? 1 : 0, s = vrL(part.id, v.i);
     s.s = Math.max(s.s || 0, got); saveProfile();
-    return h("div", { class: "stack", style: "gap:14px" }, head, vrDone("Phát âm · " + (got ? "★".repeat(got) : "chưa có sao"), `Đọc ${read}/${items.length} từ, điểm trung bình ${avg}/100 (từ bỏ qua tính 0). Cần từ 65 để có 1 sao, 75 có 2 sao, 85 có 3 sao.`, [h("button", { class: "btn", type: "button", onclick: () => { v.p = null; render(); } }, "Làm lại"), h("button", { class: "btn btn-primary", type: "button", onclick: back }, "Về lộ trình")]));
+    return h("div", { class: "stack", style: "gap:14px" }, head, vrDone("Phát âm · " + (got ? "★".repeat(got) : "chưa có sao"), `Đọc ${read}/${items.length} cụm, điểm trung bình ${avg}/100 (cụm bỏ qua tính 0). Cần từ 65 để có 1 sao, 75 có 2 sao, 85 có 3 sao.`, [h("button", { class: "btn", type: "button", onclick: () => { v.p = null; render(); } }, "Làm lại"), h("button", { class: "btn btn-primary", type: "button", onclick: back }, "Về lộ trình")]));
   }
-  const judge = async (blob, say) => { const k = SP.phx ? "phx" : "ph"; await spLoad(k); const r = await spCheckText(blob, it.w, say, k); R.sc[it.w] = Math.max(R.sc[it.w] ?? 0, r.score ?? 0); R.res = r; render(); };
+  const judge = async (blob, say) => { const k = SP.phx ? "phx" : "ph"; await spLoad(k); const r = await spCheckText(blob, vrC(it), say, k); R.sc[it.w] = Math.max(R.sc[it.w] ?? 0, r.score ?? 0); R.res = r; render(); };
   return h("div", { class: "stack", style: "gap:14px" }, head, h("div", { class: "meter" }, h("i", { style: `width:${R.i / items.length * 100}%` })),
-    h("section", { class: "card vr-q" }, h("span", { class: "small muted" }, `Từ ${R.i + 1}/${items.length}`), h("span", { class: "vr-qw" }, it.w), it.ipa ? h("span", { class: "muted" }, it.ipa) : null,
-      h("div", { class: "row", style: "justify-content:center" }, h("button", { class: "btn", type: "button", onclick: () => vrSay(it.w) }, "🔊 Nghe mẫu")),
-      spModelCard(["ph"]), spReady(["ph"]) ? recBox(judge, { max: recMax(it.w), hint: "Đọc to từ này một lần rồi bấm Xong." }) : null,
+    h("section", { class: "card vr-q" }, h("span", { class: "small muted" }, `Cụm ${R.i + 1}/${items.length}`), h("span", { class: "vr-qw vr-qc" }, vrHi(it)), h("span", { class: "small muted" }, vrCv(it)), it.ipa ? h("span", { class: "muted" }, vrOwn(it) ? it.w + " " + it.ipa : it.ipa) : null,
+      h("div", { class: "row", style: "justify-content:center" }, h("button", { class: "btn", type: "button", onclick: () => vrSay(vrC(it)) }, "🔊 Nghe mẫu")),
+      spModelCard(["ph"]), spReady(["ph"]) ? recBox(judge, { max: recMax(vrC(it)), hint: "Đọc to cả cụm một lần, nối liền các từ, rồi bấm Xong." }) : null,
       R.res ? resultView(R.res, { label: "Điểm" }) : null,
-      h("div", { class: "row", style: "justify-content:center" }, h("button", { class: "btn" + (R.sc[it.w] != null ? " btn-primary" : ""), type: "button", onclick: () => { R.i++; R.res = null; render(); } }, R.sc[it.w] != null ? "Từ tiếp →" : "Bỏ qua →"))));
+      h("div", { class: "row", style: "justify-content:center" }, h("button", { class: "btn" + (R.sc[it.w] != null ? " btn-primary" : ""), type: "button", onclick: () => { R.i++; R.res = null; render(); } }, R.sc[it.w] != null ? "Cụm tiếp →" : "Bỏ qua →"))));
 }
 /* Thi vượt cấp: 25 câu bài tập + 5 câu nghe viết lấy ngẫu nhiên trong cả phần; đúng ≥ 25 mở mọi bài */
 function vrExam(part, data, head, back) {
@@ -12129,13 +12145,13 @@ function vrExam(part, data, head, back) {
     return h("div", { class: "stack", style: "gap:14px" }, top, vrDone(pass ? "Vượt cấp thành công" : "Chưa đủ điểm", `Đúng ${E.ok}/30 câu.` + (pass ? " Mọi bài của phần này đã mở." : " Cần đúng từ 25 câu."), [h("button", { class: "btn btn-primary", type: "button", onclick: back }, "Về lộ trình"), pass ? null : h("button", { class: "btn", type: "button", onclick: () => { V.view.e = null; render(); } }, "Thi lại")])); }
   const next = () => { E.i++; E.picked = null; E.typed = ""; render(); };
   if (q.kind === "dict") {
-    if (!q.played) { q.played = true; setTimeout(() => vrSay(q.it.w), 150); }
-    const inp = h("input", { type: "text", class: "fc-input", autocomplete: "off", spellcheck: "false", placeholder: "Gõ từ vừa nghe…", value: E.typed, oninput: e => { E.typed = e.target.value; }, onkeydown: e => { if (e.key === "Enter") go(); } });
-    const go = () => { if (E.picked) return next(); if (!E.typed.trim()) return; E.picked = vrKey(E.typed) === vrKey(q.it.w) ? "ok" : "no"; if (E.picked === "ok") E.ok++; else vrRevAdd(part.id, q.it.w); render(); };
+    if (!q.played) { q.played = true; setTimeout(() => vrSay(vrC(q.it)), 150); }
+    const inp = h("input", { type: "text", class: "fc-input", autocomplete: "off", spellcheck: "false", placeholder: "Gõ cả cụm vừa nghe…", value: E.typed, oninput: e => { E.typed = e.target.value; }, onkeydown: e => { if (e.key === "Enter") go(); } });
+    const go = () => { if (E.picked) return next(); if (!E.typed.trim()) return; E.picked = vrDictOk(q.it, E.typed) === "no" ? "no" : "ok"; if (E.picked === "ok") E.ok++; else vrRevAdd(part.id, q.it.w); render(); };
     setTimeout(() => inp.focus(), 0);
-    return h("div", { class: "stack", style: "gap:14px" }, top, h("section", { class: "card vr-q" }, h("span", { class: "small muted" }, "Nghe viết"), h("button", { class: "btn btn-primary", type: "button", onclick: () => vrSay(q.it.w) }, "🔊 Nghe"), h("div", { class: "fc-ask" }, inp, h("button", { class: "btn btn-primary", type: "button", onclick: go }, E.picked ? "Tiếp →" : "Kiểm tra")), E.picked ? h("p", { class: "note " + (E.picked === "ok" ? "" : "bad"), style: "margin:0" }, E.picked === "ok" ? "✓ Đúng" : "✗ Đáp án: " + q.it.w) : null));
+    return h("div", { class: "stack", style: "gap:14px" }, top, h("section", { class: "card vr-q" }, h("span", { class: "small muted" }, "Nghe viết"), h("button", { class: "btn btn-primary", type: "button", onclick: () => vrSay(vrC(q.it)) }, "🔊 Nghe"), h("span", { class: "small muted" }, "Gợi ý: " + vrCv(q.it)), h("div", { class: "fc-ask" }, inp, h("button", { class: "btn btn-primary", type: "button", onclick: go }, E.picked ? "Tiếp →" : "Kiểm tra")), E.picked ? h("p", { class: "note " + (E.picked === "ok" ? "" : "bad"), style: "margin:0" }, E.picked === "ok" ? "✓ Đúng: " + vrC(q.it) : "✗ Đáp án: " + vrC(q.it)) : null));
   }
-  if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(q.it.w), 150); }
+  if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(vrC(q.it)), 150); }
   const choose = o => { if (E.picked) return; E.picked = o; if (o.ok) E.ok++; else vrRevAdd(part.id, q.it.w); render(); setTimeout(() => { if (UI.vr.view?.e === E && E.list[E.i] === q) next(); }, o.ok ? 500 : 1300); };
   return h("div", { class: "stack", style: "gap:14px" }, top, h("div", { class: "meter" }, h("i", { style: `width:${E.i / 30 * 100}%` })),
     h("section", { class: "card vr-q" }, q.ask, vrAsk(q, E.picked, choose)));
@@ -12152,10 +12168,10 @@ async function vrReview(ix) {
   const cur = R.list[R.i];
   if (!cur) {
     if (R.list.length && !R.done) { R.done = 1; award("vocab", Math.min(20, R.list.length * 2)); addAct("vocab", Math.max(2, Math.round(R.list.length / 3))); vrMarkReview(); saveProfile(); }
-    return h("div", { class: "stack", style: "gap:14px" }, head, vrDone("Ôn xong", R.list.length ? `Đúng ${R.ok}/${R.list.length} từ. Từ đúng được giãn lịch ôn, từ sai sẽ gặp lại ngày mai.` : "Không có từ nào đến hạn.", [h("button", { class: "btn btn-primary", type: "button", onclick: back }, "Về lộ trình")]));
+    return h("div", { class: "stack", style: "gap:14px" }, head, vrDone("Ôn xong", R.list.length ? `Đúng ${R.ok}/${R.list.length} cụm. Cụm đúng được giãn lịch ôn, cụm sai sẽ gặp lại ngày mai.` : "Không có từ nào đến hạn.", [h("button", { class: "btn btn-primary", type: "button", onclick: back }, "Về lộ trình")]));
   }
   const q = cur.q;
-  if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(q.it.w), 150); }
+  if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(vrC(q.it)), 150); }
   const choose = o => {
     if (R.picked) return; R.picked = o; const r = vrRev()[cur.k];
     if (r) { if (o.ok) { r.n++; if (r.n >= VR_IV.length) delete vrRev()[cur.k]; else r.due = addDays(today(), VR_IV[r.n]); R.ok++; } else { r.n = 0; r.due = addDays(today(), 1); } saveProfile(); }
@@ -12164,7 +12180,7 @@ async function vrReview(ix) {
   UI.keyH = e => { if (e.target.closest("input,textarea")) return; const n = +e.key; if (q.live !== false && n >= 1 && n <= q.opts.length) choose(q.opts[n - 1]); };
   return h("div", { class: "stack", style: "gap:14px" }, head, h("div", { class: "meter" }, h("i", { style: `width:${R.i / R.list.length * 100}%` })),
     h("section", { class: "card vr-q" }, q.ask, vrAsk(q, R.picked, choose),
-      R.picked && !R.picked.ok ? h("p", { class: "note bad", style: "margin:0" }, `Đáp án: ${q.it.w} (${vrPos(q.it.p)}) = ${q.it.vi}. ${q.it.e[0][0]}`) : null));
+      R.picked && !R.picked.ok ? h("p", { class: "note bad", style: "margin:0" }, `Đáp án: ${vrAns(q.it)}. ${q.it.e[0][0]}`) : null));
 }
 
 /* ===== Đồng bộ dữ liệu giữa web riêng (claude.ai) và web ngoài: chép một mã gọn từ web này, dán vào web kia.
@@ -18318,7 +18334,7 @@ async function twMake(f) {
       if (kind === "vt" || kind === "vc") {
         const ix = await vrIndex(), parts = kind === "vt" ? ix.topic : ix.cefr, part = kind === "vt" ? twPick(parts) : parts[Math.min(parts.length - 1, 1 + Math.floor((f - 25) / 15))] || twPick(parts) /* tầng 25: A2, 40: B1, 55: B2, 70: C1, 85 trở lên: C2 */;
         const data = await vrPart(part.id), it = twPick(data); if (!it || used.has("v" + it.w)) continue; used.add("v" + it.w);
-        const v = vrQ(it, data); q = { sk: "V", tag: "Từ vựng", ask: v.ask, opts: v.opts, play: v.auto ? () => vrSay(it.w) : null, auto: !!v.auto, why: `${it.w} = ${it.vi}` };
+        const v = vrQ(it, data); q = { sk: "V", tag: "Từ vựng", ask: v.ask, opts: v.opts, play: v.auto ? () => vrSay(vrC(it)) : null, auto: !!v.auto, why: vrAns(it) };
       } else if (kind === "pr") {
         const L = twPick(PR_LESSONS.filter(l => l.pairs.length)), pair = twPick(L.pairs), w = pair[Math.random() < 0.5 ? 0 : 1]; if (used.has("p" + w)) continue; used.add("p" + w);
         q = { sk: "S", tag: "Phát âm", ask: h("p", { class: "prompt", style: "margin:0" }, "Nghe và chọn từ bạn nghe được"), opts: twShuf(pair).map(x => ({ t: x, ok: x === w })), play: () => spSay(w), auto: true, why: `Từ vừa đọc là “${w}”.` };
@@ -19851,7 +19867,7 @@ function mqStrike(btns, cut, key, onCut) { btns.forEach((b, j) => { const k = ke
 /* type gõ từ · spell xếp chữ cái · think nghĩ nghĩa trước rồi mới mở · none có thể không có đáp án nào đúng · mc như cũ */
 function vrMode(q) {
   if (q.mode) return q.mode; const w = q.it.w, plain = /^[a-z][a-z-]{2,13}$/.test(w), r = Math.random();
-  if (q.kind === "w2vi") q.mode = r < 0.5 ? "think" : r < 0.75 ? "none" : "mc"; else if (q.kind === "hear") q.mode = plain && r < 0.4 ? "type" : "mc"; else q.mode = plain && r < 0.35 ? "type" : plain && w.length >= 4 && w.length <= 10 && r < 0.6 ? "spell" : "mc";
+  if (q.kind === "w2vi") q.mode = r < 0.5 ? "think" : r < 0.75 ? "none" : "mc"; else if (q.kind === "hear") q.mode = plain && r < 0.4 ? "type" : "mc"; else if (q.kind === "vi2w" && vrC(q.it).split(" ").length >= 3 && r < 0.5) q.mode = "order"; else if (q.kind === "vi2w") q.mode = vrCut(q.it) && plain && r < 0.7 ? "type" : "mc"; else q.mode = plain && r < 0.35 ? "type" : plain && w.length >= 4 && w.length <= 10 && r < 0.6 ? "spell" : "mc";
   if (q.mode === "none") { const real = Math.random() < 0.35, o = q.opts.slice(); if (real) o.splice(o.findIndex(x => x.ok), 1, { t: "Không có nghĩa nào đúng", ok: true, none: true }); else o.splice(o.findIndex(x => !x.ok), 1, { t: "Không có nghĩa nào đúng", ok: false, none: true }); const z = o.findIndex(x => x.none), t = o.splice(z, 1)[0]; q.opts = [...o, t]; }
   return q.mode;
 }
@@ -19859,13 +19875,22 @@ const vrDist = (a, b) => { const D = Array.from({ length: a.length + 1 }, (_, i)
 function vrAsk(q, picked, choose) {
   const m = vrMode(q), w = q.it.w, OK = q.opts.find(o => o.ok), mc = () => h("div", { class: "vr-opts" }, q.opts.map((o, k) => h("button", { type: "button", class: "vr-o" + (picked ? (o.ok ? " right" : o === picked ? " wrong" : "") : "") + (o.none ? " vr-none" : ""), disabled: picked || null, onclick: () => choose(o) }, h("span", { class: "vr-k" }, k + 1), o.t)));
   const open = h("button", { class: "btn btn-quiet small", type: "button", onclick: () => { q.mode = "mc"; render(); } }, "Cho xem lựa chọn");
-  if (picked || m === "mc") { q.live = true; if (picked?.typed != null) return h("p", { style: "margin:0;text-align:center;font-size:1.2rem" }, h("b", { class: picked.ok ? "good-t" : "bad-t" }, picked.typed), picked.ok ? " ✓" : [" → ", h("b", { class: "good-t" }, w)]); return mc(); }
+  if (picked || m === "mc") { q.live = true; if (picked?.typed != null) return h("p", { style: "margin:0;text-align:center;font-size:1.2rem" }, h("b", { class: picked.ok ? "good-t" : "bad-t" }, picked.typed), picked.ok ? " ✓" : [" → ", h("b", { class: "good-t" }, picked.full ? vrC(q.it) : w)]); return mc(); }
   if (m === "none") { q.live = true; return h("div", { class: "stack", style: "gap:8px;width:100%;align-items:center" }, h("span", { class: "small muted" }, "Cẩn thận: có thể không có nghĩa nào đúng."), mc()); }
   if (m === "think") { q.live = !!q.shown; return q.shown ? mc() : h("div", { class: "stack", style: "gap:8px;align-items:center" }, h("span", { class: "small muted" }, "Nói nghĩa trong đầu trước đã."), h("button", { class: "btn btn-primary vr-show", type: "button", onclick: () => { q.shown = true; render(); } }, "Nghĩ xong, mở lựa chọn")); }
   q.live = false;
+  /* Xếp các từ thành cụm đúng: nhớ cả cụm chứ không chỉ từ khóa */
+  if (m === "order") {
+    const W = vrC(q.it).split(" "), O = q.tiles ||= (() => { const t = W.map((_, i) => i); let z = t, g = 0; do z = vrShuf(t); while (z.map(i => W[i]).join(" ") === W.join(" ") && ++g < 20); return z; })(), U = q.put ||= [];
+    const add = i => { U.push(i); if (U.length < W.length) return render(); const v = U.map(z => W[z]).join(" "); if (v === W.join(" ")) return choose({ ...OK, ok: true, typed: v, full: true }); if (!q.near) { q.near = v; q.put = []; return render(); } choose({ t: v, ok: false, typed: v, full: true }); };
+    return h("div", { class: "stack", style: "gap:12px;align-items:center;width:100%" }, h("span", { class: "small muted" }, "Bấm các từ theo đúng thứ tự để thành cụm"),
+      h("div", { class: "vr-line" }, U.length ? U.map((z, k) => h("button", { type: "button", class: "vr-w", "aria-label": "Bỏ từ " + W[z], onclick: () => { U.splice(k, 1); render(); } }, W[z])) : h("span", { class: "small muted" }, "…")),
+      h("div", { class: "row", style: "gap:8px;justify-content:center" }, O.map(i => h("button", { type: "button", class: "vr-w", disabled: U.includes(i) || null, onclick: () => add(i) }, W[i]))),
+      q.near && !U.length ? h("span", { class: "small bad-t" }, `“${q.near}” chưa đúng thứ tự. Xếp lại, còn một lần.`) : null, open);
+  }
   const go = v => { v = String(v).trim().toLowerCase(); if (!v) return; if (v === w.toLowerCase() || vrKey(v) === vrKey(w)) return choose({ ...OK, ok: true, typed: v }); if (w.length >= 5 && !q.near && vrDist(v, w.toLowerCase()) === 1) { q.near = v; render(); return; } choose({ t: v, ok: false, typed: v }); };
   if (m === "type") { const inp = h("input", { type: "text", class: "fc-input", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-label": "Gõ từ tiếng Anh", placeholder: w[0] + "•".repeat(w.length - 1), value: q.txt || "", oninput: e => { q.txt = e.target.value; }, onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); go(q.txt || ""); } } }); if (matchMedia("(pointer:fine)").matches) setTimeout(() => inp.isConnected && inp.focus({ preventScroll: true }), 30);
-    return h("div", { class: "stack", style: "gap:8px;align-items:center;width:100%" }, h("span", { class: "small muted" }, `Gõ từ đó (bắt đầu bằng “${w[0]}”, ${w.length} chữ cái)`), h("div", { class: "fc-ask" }, inp, h("button", { class: "btn btn-primary", type: "button", onclick: () => go(q.txt || "") }, "Kiểm tra")), q.near ? h("span", { class: "small bad-t" }, "Gần đúng, sai một chữ cái. Sửa lại rồi kiểm tra.") : null, open); }
+    return h("div", { class: "stack", style: "gap:8px;align-items:center;width:100%" }, q.kind === "vi2w" || q.kind === "hear" ? vrGap(q.it) : null, h("span", { class: "small muted" }, `Gõ từ còn thiếu (bắt đầu bằng “${w[0]}”, ${w.length} chữ cái)`), h("div", { class: "fc-ask" }, inp, h("button", { class: "btn btn-primary", type: "button", onclick: () => go(q.txt || "") }, "Kiểm tra")), q.near ? h("span", { class: "small bad-t" }, "Gần đúng, sai một chữ cái. Sửa lại rồi kiểm tra.") : null, open); }
   const T = q.tiles ||= (() => { let t = [...w].map((c, i) => i); do t = vrShuf(t); while (t.map(i => w[i]).join("") === w); return t; })(), Pp = q.put ||= [];
   const add = i => { Pp.push(i); if (Pp.length === w.length) { const v = Pp.map(z => w[z]).join(""); if (v === w) return choose({ ...OK, ok: true, typed: v }); if (!q.near) { q.near = v; q.put = []; render(); return; } return choose({ t: v, ok: false, typed: v }); } render(); };
   return h("div", { class: "stack", style: "gap:10px;align-items:center;width:100%" }, h("span", { class: "small muted" }, "Xếp chữ cái thành từ đúng"), h("div", { class: "mq-slots" }, [...w].map((_, k) => h("button", { type: "button", class: "mq-slot", disabled: Pp[k] == null || null, "aria-label": "Bỏ chữ " + (k + 1), onclick: () => { Pp.splice(k, 1); render(); } }, Pp[k] != null ? w[Pp[k]] : ""))), h("div", { class: "row", style: "gap:6px;justify-content:center" }, T.map(i => h("button", { type: "button", class: "opt mq-tile", disabled: Pp.includes(i) || null, onclick: () => add(i) }, w[i]))), q.near ? h("span", { class: "small bad-t" }, `“${q.near}” chưa đúng. Thử thêm một lần.`) : null, open);
@@ -20187,7 +20212,7 @@ function wtEnd(C, back) {
   const R = C.res, pcs = Object.keys(WT_SK).map(k => [k, wtPc(R.s[k])]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1]), low = pcs[0], wrong = seen.filter(x => !x.ok);
   return h("div", { class: "stack co-page", style: "gap:16px" }, back, h("section", { class: "card stack", style: "gap:14px" }, h("span", { class: "eyebrow" }, "Kết quả kiểm tra tuần"), h("div", { class: "row", style: "gap:14px;align-items:baseline" }, h("span", { class: "band-big" }, wtAll(R) + "%"), h("span", { class: "muted" }, C.prev ? `lần trước ${wtAll(C.prev)}%` : "lần đầu, dùng làm mốc cho các tuần sau")), all ? null : h("p", { class: "note", style: "margin:0" }, "Bạn dừng sớm nên kết quả này không lưu vào biểu đồ."), wtBars(R, C.prev),
       low && low[1] < 80 ? h("div", { class: "note stack", style: "gap:6px" }, h("span", null, "Tuần tới ưu tiên ", h("b", null, WT_SK[low[0]][0]), ": phần này đang thấp nhất."), h("a", { class: "btn small", style: "align-self:flex-start", href: WT_SK[low[0]][1], onclick: () => { UI.co = null; } }, "Tới " + WT_SK[low[0]][0] + " ›")) : low ? h("p", { class: "note good", style: "margin:0" }, "Phần nào cũng từ 80% trở lên. Có thể học nhanh hơn một chút.") : null,
-      wrong.length ? h("details", { open: true }, h("summary", null, h("b", null, `Câu sai (${wrong.length}), web sẽ hỏi lại trong Ôn thông minh`)), h("ul", { class: "gex" }, wrong.map(x => h("li", null, x.k === "g" ? h("a", { href: "#lesson-" + x.l.id }, x.l.title) : x.k === "v" ? h("span", null, h("b", null, x.q.it.w), " = " + x.q.it.vi) : x.k === "l" ? x.x.x : "Đọc: " + LN_LAB[x.kd].t.toLowerCase())))) : null,
+      wrong.length ? h("details", { open: true }, h("summary", null, h("b", null, `Câu sai (${wrong.length}), web sẽ hỏi lại trong Ôn thông minh`)), h("ul", { class: "gex" }, wrong.map(x => h("li", null, x.k === "g" ? h("a", { href: "#lesson-" + x.l.id }, x.l.title) : x.k === "v" ? h("span", null, h("b", null, vrC(x.q.it)), " = " + vrCv(x.q.it)) : x.k === "l" ? x.x.x : "Đọc: " + LN_LAB[x.kd].t.toLowerCase())))) : null,
       h("div", { class: "row" }, h("a", { class: "btn btn-primary", href: "#today", onclick: () => { UI.co = null; } }, "Về Hôm nay"), h("button", { class: "btn btn-quiet", type: "button", onclick: () => { UI.co = null; render(); } }, "Xem biểu đồ các tuần"))));
 }
 
@@ -20246,7 +20271,7 @@ function stRetell(e, S) {
     if (it.k === "l" && it.test && !ok) { const L = e4().ls; if (!L.some(z => z.k === it.x.k)) L.push({ k: it.x.k, x: it.x.x, miss: it.x.miss.slice(), n: 1, at: Date.now() }); }
     return _sv(it, ok, C); };
   CO_VIEW.q = (it, mark, next) => { const e = it.l.ex[it.i]; it.mst ||= {}; return h("div", { class: "stack", style: "gap:10px" }, mqNode(it.l.id, e, it.i, it.mst, r => { mqCount(it.sk, r.conf, r.ok); mark(r.ok); render(); skShow(); }), it.mst.ok != null ? [h("p", { class: "small", style: "margin:0" }, "Thuộc bài: ", h("a", { href: (it.sk === "r" ? "#rl-" : "#wl-") + it.l.id }, it.l.title)), coNextBtn(it.ok, next)] : null); };
-  CO_VIEW.v = (it, mark, next) => { const q = it.q; if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(q.it.w), 150); } return h("div", { class: "vr-q stack", style: "gap:12px" }, q.ask, vrAsk(q, it.picked || null, o => { if (it.picked) return; it.picked = o; mark(!!o.ok); render(); skShow(); }), it.picked ? [it.ok ? null : h("p", { class: "note bad", style: "margin:0" }, `${q.it.w} = ${q.it.vi}. ${q.it.e[0][0]}`), coNextBtn(it.ok, next)] : null); };
+  CO_VIEW.v = (it, mark, next) => { const q = it.q; if (q.auto && !q.played) { q.played = true; setTimeout(() => vrSay(vrC(q.it)), 150); } return h("div", { class: "vr-q stack", style: "gap:12px" }, q.ask, vrAsk(q, it.picked || null, o => { if (it.picked) return; it.picked = o; mark(!!o.ok); render(); skShow(); }), it.picked ? [it.ok ? null : h("p", { class: "note bad", style: "margin:0" }, `${vrAns(q.it)}. ${q.it.e[0][0]}`), coNextBtn(it.ok, next)] : null); };
   /* Trang Ôn thông minh: thẻ kiểm tra tuần */
   const _pc = pageCoach; pageCoach = function () { const n = _pc(); try { if (!UI.co) { const c = wtCard(); (n.querySelector(".card, .empty") || n.lastElementChild).after(c); } } catch (e) { console.warn(e); } return n; };
   const _ti = todayItems; todayItems = function (t, lg) { const items = _ti(t, lg); try { const dn = Object.values(P.lessons).filter(x => x.done).length, L = wtLast(); if (L?.d === t || dn >= 5 && wtDue(t)) items.unshift({ tag: "Đo", title: "Kiểm tra tuần", sub: L ? `Lần trước ${wtAll(L)}%. Xem tuần này khá lên chưa` : "20 câu trộn từ những gì đã học, để biết mình mạnh yếu ở đâu", min: 12, href: "#coach", ok: L?.d === t, doneSub: L ? `Đạt ${wtAll(L)}%` : "" }); } catch (e) { console.warn(e); } return items; };
